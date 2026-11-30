@@ -1822,25 +1822,40 @@ export default function App() {
                   <button
                     type="button"
                     onClick={toggleMusic}
+                    aria-pressed={!musicMuted}
                     aria-label={musicMuted ? 'Turn on background music' : 'Turn off background music'}
-                    className="inline-flex items-center gap-1 hover:text-[var(--rr-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    title={musicMuted ? 'Turn on background music' : 'Turn off background music'}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                      musicMuted
+                        ? 'border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] text-[var(--rr-text-muted)] hover:text-[var(--rr-text)]'
+                        : 'border-[var(--rr-accent)]/60 bg-[var(--rr-surface)] text-[var(--rr-text)] hover:brightness-110'
+                    }`}
                   >
-                    <Music className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">{musicMuted ? 'Off' : 'On'}</span>
+                    <Music
+                      className={`h-3.5 w-3.5 ${musicMuted ? 'opacity-50' : 'text-[var(--rr-accent)]'}`}
+                      aria-hidden="true"
+                    />
+                    <span>Music: {musicMuted ? 'Off' : 'On'}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={toggleSound}
+                    aria-pressed={!soundMuted}
                     aria-label={soundMuted ? 'Unmute sound effects' : 'Mute sound effects'}
-                    className="inline-flex items-center gap-1 hover:text-[var(--rr-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    title={soundMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                      soundMuted
+                        ? 'border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] text-[var(--rr-text-muted)] hover:text-[var(--rr-text)]'
+                        : 'border-[var(--rr-border)] bg-[var(--rr-surface)] text-[var(--rr-text)] hover:brightness-110'
+                    }`}
                   >
                     {soundMuted ? (
-                      <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                      <VolumeX className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
                     ) : (
-                      <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Volume2 className="h-3.5 w-3.5 text-[var(--rr-accent)]" aria-hidden="true" />
                     )}
-                    <span className="hidden md:inline">{soundMuted ? 'SFX Off' : 'SFX On'}</span>
+                    <span className="hidden sm:inline">{soundMuted ? 'SFX: Off' : 'SFX: On'}</span>
                   </button>
 
                   <button

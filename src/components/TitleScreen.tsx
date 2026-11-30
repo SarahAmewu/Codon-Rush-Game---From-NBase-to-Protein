@@ -117,19 +117,29 @@ export function TitleScreen({
             >
               Table Setup
             </a>
+          </nav>
+
+          <div className="flex items-center gap-2 shrink-0">
             {onToggleMusic && (
               <button
                 type="button"
                 onClick={onToggleMusic}
-                className="inline-flex items-center gap-1.5 hover:text-[var(--rr-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                aria-pressed={!musicMuted}
+                aria-label={musicMuted ? 'Turn on background music' : 'Turn off background music'}
+                title={musicMuted ? 'Turn on background music' : 'Turn off background music'}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                  musicMuted
+                    ? 'border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] text-[var(--rr-text-muted)] hover:text-[var(--rr-text)]'
+                    : 'border-[var(--rr-accent)]/60 bg-[var(--rr-surface)] text-[var(--rr-text)] hover:brightness-110'
+                }`}
               >
-                <Music className="h-3.5 w-3.5" aria-hidden="true" />
-                Music: {musicMuted ? 'Off' : 'On'}
+                <Music
+                  className={`h-3.5 w-3.5 ${musicMuted ? 'opacity-50' : 'text-[var(--rr-accent)]'}`}
+                  aria-hidden="true"
+                />
+                <span>Music: {musicMuted ? 'Off' : 'On'}</span>
               </button>
             )}
-          </nav>
-
-          <div className="flex items-center gap-2 shrink-0">
             <ThemeSwitcher theme={theme} onChange={onChangeTheme} compact />
             <button
               type="button"

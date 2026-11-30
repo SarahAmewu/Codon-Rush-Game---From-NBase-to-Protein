@@ -91,10 +91,20 @@ export function OnlineLobby({
               <button
                 type="button"
                 onClick={onToggleMusic}
-                className="inline-flex items-center gap-1 rounded-lg border border-[var(--rr-border)] bg-[var(--rr-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--rr-text)] hover:brightness-110 transition whitespace-nowrap cursor-pointer"
+                aria-pressed={!musicMuted}
+                aria-label={musicMuted ? 'Turn on background music' : 'Turn off background music'}
+                title={musicMuted ? 'Turn on background music' : 'Turn off background music'}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                  musicMuted
+                    ? 'border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] text-[var(--rr-text-muted)] hover:text-[var(--rr-text)]'
+                    : 'border-[var(--rr-accent)]/60 bg-[var(--rr-surface)] text-[var(--rr-text)] hover:brightness-110'
+                }`}
               >
-                <Music className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">{musicMuted ? 'Off' : 'On'}</span>
+                <Music
+                  className={`h-3.5 w-3.5 ${musicMuted ? 'opacity-50' : 'text-[var(--rr-accent)]'}`}
+                  aria-hidden="true"
+                />
+                <span>Music: {musicMuted ? 'Off' : 'On'}</span>
               </button>
             )}
             <button
