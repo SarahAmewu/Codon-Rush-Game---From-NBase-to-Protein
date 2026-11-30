@@ -1,12 +1,16 @@
 import type {
   AminoAcidId,
   CodonEntry,
+  DifficultyMode,
   DnaBase,
   DnaStripDefinition,
   GameCard,
   MrnaBase,
   MutationType,
   Player,
+  PlayerStats,
+  ReactionId,
+  ThemeId,
 } from './types.ts';
 
 export const ASSETS = {
@@ -14,6 +18,52 @@ export const ASSETS = {
   cardBack: '/src/assets/images/card_back_mrna_1796070915917.jpg',
   feltTexture: '/src/assets/images/tabletop_lab_felt_1796070919936.jpg',
 } as const;
+
+export interface ThemeOption {
+  id: ThemeId;
+  name: string;
+  subtitle: string;
+  swatches: [string, string, string];
+  isLight: boolean;
+}
+
+export const THEMES: ThemeOption[] = [
+  {
+    id: 'felt',
+    name: 'Classic Lab Felt',
+    subtitle: 'Deep emerald tabletop & warm cardstock',
+    swatches: ['#0D2622', '#EAB308', '#FAF8F2'],
+    isLight: false,
+  },
+  {
+    id: 'molecular',
+    name: 'Molecular Cell',
+    subtitle: 'Cytoplasmic blue, organelles & bioluminescent teal',
+    swatches: ['#091529', '#22D3EE', '#E0F2FE'],
+    isLight: false,
+  },
+  {
+    id: 'lab',
+    name: 'Biochem Bench',
+    subtitle: 'Daylight laboratory notebook & cobalt ink',
+    swatches: ['#F3F1EB', '#15803D', '#1D4ED8'],
+    isLight: true,
+  },
+  {
+    id: 'helix',
+    name: 'Midnight Helix',
+    subtitle: 'Obsidian slate & antique scientific brass',
+    swatches: ['#14161D', '#D4A853', '#F5EFE2'],
+    isLight: false,
+  },
+];
+
+export const TABLE_REACTIONS: { id: ReactionId; label: string }[] = [
+  { id: 'nice_decode', label: 'Nice decode!' },
+  { id: 'almost_done', label: 'Almost done!' },
+  { id: 'watch_out', label: 'Watch out!' },
+  { id: 'mutation_alert', label: 'Mutation!' },
+];
 
 export const DNA_TO_MRNA: Record<DnaBase, MrnaBase> = {
   T: 'A',
@@ -144,9 +194,21 @@ export const MUTATION_INFO: Record<
     accentBg: 'bg-[#F8FAFC]',
     accentText: 'text-[#1E293B]',
   },
+  REPAIR_ENZYME: {
+    title: 'Proofread Enzyme',
+    shortTitle: 'Proofread',
+    description:
+      'Auto-blocks an incoming Mutation while held, or play on your turn to recover the latest mRNA base from Discard.',
+    biologyNote:
+      'Cellular proofreading and repair enzymes detect and correct copying errors before mutations become permanent.',
+    cardBg: 'bg-[#0F766E]',
+    cardBorder: 'border-[#115E59]',
+    accentBg: 'bg-[#F0FDFA]',
+    accentText: 'text-[#115E59]',
+  },
 };
 
-export const CODON_MENU: CodonEntry[] = [
+export const ALL_CODONS: CodonEntry[] = [
   {
     codon: 'AUG',
     bases: ['A', 'U', 'G'],
@@ -196,6 +258,45 @@ export const CODON_MENU: CodonEntry[] = [
     colorName: 'Purple',
   },
   {
+    codon: 'GGC',
+    bases: ['G', 'G', 'C'],
+    id: 'GLY',
+    name: 'Glycine',
+    roleNote: 'Flexible Small AA',
+    beadBg: '#0D9488',
+    beadHighlight: '#5EEAD4',
+    beadBorder: '#115E59',
+    beadText: '#FFFFFF',
+    colorName: 'Teal',
+    challengeOnly: true,
+  },
+  {
+    codon: 'GCA',
+    bases: ['G', 'C', 'A'],
+    id: 'ALA',
+    name: 'Alanine',
+    roleNote: 'Nonpolar Core AA',
+    beadBg: '#EA580C',
+    beadHighlight: '#FDBA74',
+    beadBorder: '#7C2D12',
+    beadText: '#FFFFFF',
+    colorName: 'Orange',
+    challengeOnly: true,
+  },
+  {
+    codon: 'UCA',
+    bases: ['U', 'C', 'A'],
+    id: 'SER',
+    name: 'Serine',
+    roleNote: 'Polar Hydroxyl AA',
+    beadBg: '#DB2777',
+    beadHighlight: '#F9A8D4',
+    beadBorder: '#831843',
+    beadText: '#FFFFFF',
+    colorName: 'Rose',
+    challengeOnly: true,
+  },
+  {
     codon: 'UAA',
     bases: ['U', 'A', 'A'],
     id: 'STOP',
@@ -209,7 +310,13 @@ export const CODON_MENU: CodonEntry[] = [
   },
 ];
 
-export const CODON_BY_ID: Record<AminoAcidId, CodonEntry> = CODON_MENU.reduce(
+export const CODON_MENU: CodonEntry[] = ALL_CODONS.filter((c) => !c.challengeOnly);
+
+export function getCodonMenuForDifficulty(difficulty: DifficultyMode): CodonEntry[] {
+  return difficulty === 'CHALLENGE' ? ALL_CODONS : CODON_MENU;
+}
+
+export const CODON_BY_ID: Record<AminoAcidId, CodonEntry> = ALL_CODONS.reduce(
   (acc, item) => {
     acc[item.id] = item;
     return acc;
@@ -217,7 +324,7 @@ export const CODON_BY_ID: Record<AminoAcidId, CodonEntry> = CODON_MENU.reduce(
   {} as Record<AminoAcidId, CodonEntry>,
 );
 
-export const CODON_BY_SEQUENCE: Record<string, CodonEntry> = CODON_MENU.reduce(
+export const CODON_BY_SEQUENCE: Record<string, CodonEntry> = ALL_CODONS.reduce(
   (acc, item) => {
     acc[item.codon] = item;
     return acc;
@@ -276,7 +383,83 @@ export const DNA_STRIPS: DnaStripDefinition[] = [
   },
 ];
 
+export const CHALLENGE_DNA_STRIPS: DnaStripDefinition[] = [
+  {
+    id: 101,
+    label: 'Challenge Strip A (15-Base)',
+    codons: [
+      ['T', 'A', 'C'],
+      ['G', 'G', 'A'],
+      ['C', 'C', 'G'],
+      ['C', 'G', 'T'],
+      ['A', 'T', 'T'],
+    ],
+    dnaBases: ['T', 'A', 'C', 'G', 'G', 'A', 'C', 'C', 'G', 'C', 'G', 'T', 'A', 'T', 'T'],
+    expectedProtein: ['MET', 'PRO', 'GLY', 'ALA', 'STOP'],
+  },
+  {
+    id: 102,
+    label: 'Challenge Strip B (15-Base)',
+    codons: [
+      ['T', 'A', 'C'],
+      ['C', 'A', 'T'],
+      ['A', 'G', 'T'],
+      ['C', 'C', 'G'],
+      ['A', 'T', 'T'],
+    ],
+    dnaBases: ['T', 'A', 'C', 'C', 'A', 'T', 'A', 'G', 'T', 'C', 'C', 'G', 'A', 'T', 'T'],
+    expectedProtein: ['MET', 'VAL', 'SER', 'GLY', 'STOP'],
+  },
+  {
+    id: 103,
+    label: 'Challenge Strip C (15-Base)',
+    codons: [
+      ['T', 'A', 'C'],
+      ['T', 'T', 'T'],
+      ['C', 'G', 'T'],
+      ['A', 'G', 'T'],
+      ['A', 'T', 'T'],
+    ],
+    dnaBases: ['T', 'A', 'C', 'T', 'T', 'T', 'C', 'G', 'T', 'A', 'G', 'T', 'A', 'T', 'T'],
+    expectedProtein: ['MET', 'LYS', 'ALA', 'SER', 'STOP'],
+  },
+  {
+    id: 104,
+    label: 'Challenge Strip D (15-Base)',
+    codons: [
+      ['T', 'A', 'C'],
+      ['C', 'C', 'G'],
+      ['G', 'G', 'A'],
+      ['T', 'T', 'T'],
+      ['A', 'T', 'T'],
+    ],
+    dnaBases: ['T', 'A', 'C', 'C', 'C', 'G', 'G', 'G', 'A', 'T', 'T', 'T', 'A', 'T', 'T'],
+    expectedProtein: ['MET', 'GLY', 'PRO', 'LYS', 'STOP'],
+  },
+];
+
+export function getStripsForDifficulty(difficulty: DifficultyMode): DnaStripDefinition[] {
+  return difficulty === 'CHALLENGE' ? CHALLENGE_DNA_STRIPS : DNA_STRIPS;
+}
+
 export const BOT_NAMES = ['Ribosome Beta', 'Ribosome Gamma', 'Ribosome Delta'];
+
+export function createEmptyStats(): PlayerStats {
+  return {
+    baseCorrect: 0,
+    baseMistakes: 0,
+    decodeCorrect: 0,
+    decodeMistakes: 0,
+  };
+}
+
+export function getPlayerAccuracyPercent(stats?: PlayerStats): number {
+  if (!stats) return 100;
+  const total =
+    stats.baseCorrect + stats.baseMistakes + stats.decodeCorrect + stats.decodeMistakes;
+  if (total === 0) return 100;
+  return Math.round(((stats.baseCorrect + stats.decodeCorrect) / total) * 100);
+}
 
 export function shuffle<T>(items: T[]): T[] {
   const arr = [...items];
@@ -288,10 +471,14 @@ export function shuffle<T>(items: T[]): T[] {
 }
 
 /**
- * Builds a balanced 60-card mRNA deck proportional to base demand across the 4 strips
- * (20 A, 16 U, 10 C, 8 G + 3 Point Mutation + 3 Frameshift = 60 cards; or 60 pure base cards if mutations off).
+ * Builds a balanced mRNA card deck tailored to the difficulty tier.
+ * Standard: 60 cards (19 A, 15 U, 9 C, 8 G + 3 Point Mutation + 3 Frameshift + 3 Proofread Enzyme).
+ * Challenge: 76 cards proportional to the 15-base strips (more G and C for GLY/ALA/SER).
  */
-export function buildDeck(includeMutations: boolean): GameCard[] {
+export function buildDeck(
+  includeMutations: boolean,
+  difficulty: DifficultyMode = 'STANDARD',
+): GameCard[] {
   const cards: GameCard[] = [];
   let counter = 1;
 
@@ -301,16 +488,32 @@ export function buildDeck(includeMutations: boolean): GameCard[] {
     }
   };
 
-  if (includeMutations) {
-    addBases('A', 20);
-    addBases('U', 16);
-    addBases('C', 10);
+  if (difficulty === 'CHALLENGE') {
+    if (includeMutations) {
+      addBases('A', 22);
+      addBases('U', 15);
+      addBases('C', 15);
+      addBases('G', 15);
+      for (let i = 0; i < 3; i++) {
+        cards.push({ id: `card-pm-${counter++}`, kind: 'MUTATION', mutation: 'POINT_MUTATION' });
+        cards.push({ id: `card-fs-${counter++}`, kind: 'MUTATION', mutation: 'FRAMESHIFT' });
+        cards.push({ id: `card-re-${counter++}`, kind: 'MUTATION', mutation: 'REPAIR_ENZYME' });
+      }
+    } else {
+      addBases('A', 24);
+      addBases('U', 17);
+      addBases('C', 17);
+      addBases('G', 18);
+    }
+  } else if (includeMutations) {
+    addBases('A', 19);
+    addBases('U', 15);
+    addBases('C', 9);
     addBases('G', 8);
     for (let i = 0; i < 3; i++) {
       cards.push({ id: `card-pm-${counter++}`, kind: 'MUTATION', mutation: 'POINT_MUTATION' });
-    }
-    for (let i = 0; i < 3; i++) {
       cards.push({ id: `card-fs-${counter++}`, kind: 'MUTATION', mutation: 'FRAMESHIFT' });
+      cards.push({ id: `card-re-${counter++}`, kind: 'MUTATION', mutation: 'REPAIR_ENZYME' });
     }
   } else {
     addBases('A', 22);
@@ -323,7 +526,9 @@ export function buildDeck(includeMutations: boolean): GameCard[] {
 }
 
 export function getNextEmptySlotIndex(player: Player): number | null {
-  return player.placedMrna.length < 12 ? player.placedMrna.length : null;
+  return player.placedMrna.length < player.strip.dnaBases.length
+    ? player.placedMrna.length
+    : null;
 }
 
 export function getExpectedMrnaBase(player: Player): MrnaBase | null {
@@ -347,7 +552,10 @@ export function getUnclaimedCodonIndex(player: Player): number | null {
   return null;
 }
 
-export function getCodonBasesAt(player: Player, codonIndex: number): [MrnaBase, MrnaBase, MrnaBase] | null {
+export function getCodonBasesAt(
+  player: Player,
+  codonIndex: number,
+): [MrnaBase, MrnaBase, MrnaBase] | null {
   const start = codonIndex * 3;
   if (player.placedMrna.length < start + 3) return null;
   return [
@@ -373,7 +581,22 @@ export function getValidFrameshiftTargets(players: Player[], activePlayerId: str
 }
 
 export function getValidPointMutationTargets(players: Player[], activePlayerId: string): Player[] {
-  return players.filter((p) => p.id !== activePlayerId && p.hand.length > 0);
+  return players.filter(
+    (p) => p.id !== activePlayerId && (p.handCount ?? p.hand.length) > 0,
+  );
+}
+
+export function findRepairShieldCard(hand: GameCard[]): GameCard | undefined {
+  return hand.find((c) => c.kind === 'MUTATION' && c.mutation === 'REPAIR_ENZYME');
+}
+
+export function findLatestBaseInDiscard(discardPile: GameCard[]): GameCard | undefined {
+  for (let i = discardPile.length - 1; i >= 0; i--) {
+    if (discardPile[i].kind === 'BASE') {
+      return discardPile[i];
+    }
+  }
+  return undefined;
 }
 
 export function drawCardsWithReshuffle(

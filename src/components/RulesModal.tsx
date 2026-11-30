@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { X } from 'lucide-react';
-import { CODON_MENU, DNA_STRIPS, MUTATION_INFO } from '../game/constants';
+import { Printer, X } from 'lucide-react';
+import { ALL_CODONS, CHALLENGE_DNA_STRIPS, DNA_STRIPS, MUTATION_INFO } from '../game/constants';
 
 interface RulesModalProps {
   open: boolean;
   onClose: () => void;
+  onOpenPrintableKit?: () => void;
 }
 
 type RulesTab = 'turn' | 'biology' | 'strips';
 
-export function RulesModal({ open, onClose }: RulesModalProps) {
+export function RulesModal({ open, onClose, onOpenPrintableKit }: RulesModalProps) {
   const [tab, setTab] = useState<RulesTab>('turn');
 
   if (!open) return null;
@@ -33,7 +34,7 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
               Ribosome Race · Game Guide &amp; Rules
             </h2>
             <p className="text-xs text-[#54635E]">
-              Central Dogma of Molecular Biology · Transcription &amp; Translation
+              Central Dogma of Molecular Biology · Standard &amp; Challenge Modes
             </p>
           </div>
           <button
@@ -53,7 +54,7 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
               [
                 ['turn', 'How a Turn Works'],
                 ['biology', 'Base Pairing & Codons'],
-                ['strips', 'DNA Strips & Mutations'],
+                ['strips', 'DNA Strips & Actions'],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -77,14 +78,13 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
           {tab === 'turn' && (
             <div className="space-y-4">
               <div>
-                <h3 className="font-display text-base font-bold text-[#14201C]">
-                  Objective
-                </h3>
+                <h3 className="font-display text-base font-bold text-[#14201C]">Objective</h3>
                 <p className="mt-1 text-sm text-[#3F4E49]">
-                  Transcribe all 12 bases on your DNA strip from left to right using mRNA cards,
-                  decode all 4 three-base codons on the Mini Decoder Menu, and link all 4 Amino
-                  Acid beads (ending with the Red STOP bead). First to finish shouts{' '}
-                  <strong>PROTEIN!</strong> and wins.
+                  Transcribe every base on your DNA strip from left to right using mRNA cards (12
+                  bases / 4 codons in <strong>Standard Mode</strong>, or 15 bases / 5 codons in{' '}
+                  <strong>Challenge Mode</strong>), decode each three-base codon on the Mini Decoder
+                  Menu, and link all Amino Acid beads ending with the Red STOP bead. First to finish
+                  shouts <strong>PROTEIN!</strong> and wins.
                 </p>
               </div>
 
@@ -95,9 +95,9 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
                   </div>
                   <p className="mt-0.5 text-sm text-[#3F4E49]">
                     Click the face-down mRNA Draw Deck to pick 1 card (typically bringing your hand
-                    to 4 cards). If your entire hand is useless for your upcoming bases, you may
-                    spend your whole turn on a <strong>Mulligan</strong>: discard your hand and
-                    draw 3 fresh cards.
+                    to 4 cards). If your entire hand is useless for your upcoming bases, spend your
+                    whole turn on a <strong>Mulligan</strong>: discard your hand and draw 3 fresh
+                    cards.
                   </p>
                 </div>
 
@@ -159,16 +159,16 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
 
               <div className="border-t border-[#E4DCC9] pt-4">
                 <h3 className="font-display text-base font-bold text-[#14201C]">
-                  Shared Mini Decoder Menu (Translation)
+                  Mini Decoder Menu (Standard + Challenge Codons)
                 </h3>
                 <div className="mt-2 divide-y divide-[#E5DEC9] rounded-xl border border-[#E1D8C5] bg-white">
-                  {CODON_MENU.map((c) => (
+                  {ALL_CODONS.map((c) => (
                     <div key={c.id} className="flex items-center justify-between px-3.5 py-2 text-xs">
                       <span className="font-mono font-bold text-[#14201C] w-16">
                         {c.bases.join(' - ')}
                       </span>
                       <span className="font-semibold text-[#2A3733] flex-1">
-                        {c.name} ({c.roleNote})
+                        {c.name} ({c.roleNote}){c.challengeOnly ? ' · Challenge' : ''}
                       </span>
                       <span className="font-mono font-bold text-[#485752]">
                         {c.colorName} ({c.id})
@@ -184,7 +184,7 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
             <div className="space-y-4">
               <div>
                 <h3 className="font-display text-base font-bold text-[#14201C]">
-                  4 Pre-Designed DNA Template Strips
+                  Standard DNA Template Strips (12 Bases · 4 Codons)
                 </h3>
                 <div className="mt-2 space-y-2">
                   {DNA_STRIPS.map((strip) => (
@@ -206,10 +206,32 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
 
               <div className="border-t border-[#E4DCC9] pt-4">
                 <h3 className="font-display text-base font-bold text-[#14201C]">
-                  Mutation Action Cards
+                  Challenge DNA Template Strips (15 Bases · 5 Codons)
+                </h3>
+                <div className="mt-2 space-y-2">
+                  {CHALLENGE_DNA_STRIPS.map((strip) => (
+                    <div
+                      key={strip.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E1D8C5] bg-white px-3.5 py-2.5 text-xs"
+                    >
+                      <span className="font-semibold text-[#14201C]">{strip.label}</span>
+                      <span className="font-mono font-bold text-[#374151]">
+                        {strip.codons.map((c) => c.join('-')).join(' | ')}
+                      </span>
+                      <span className="font-mono font-semibold text-[#15803D]">
+                        {strip.expectedProtein.join('–')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="border-t border-[#E4DCC9] pt-4">
+                <h3 className="font-display text-base font-bold text-[#14201C]">
+                  Mutation &amp; Proofread Repair Cards
                 </h3>
                 <div className="mt-2 space-y-2.5">
-                  {(['POINT_MUTATION', 'FRAMESHIFT'] as const).map((key) => {
+                  {(['POINT_MUTATION', 'FRAMESHIFT', 'REPAIR_ENZYME'] as const).map((key) => {
                     const m = MUTATION_INFO[key];
                     return (
                       <div
@@ -233,7 +255,22 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
         </div>
 
         {/* Footer */}
-        <div className="flex justify-end border-t border-[#E1D8C5] bg-[#F5F0E3] px-6 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E1D8C5] bg-[#F5F0E3] px-6 py-3">
+          {onOpenPrintableKit ? (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenPrintableKit();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4C8AE] bg-white px-3.5 py-2 text-xs font-bold text-[#18221F] hover:bg-[#EFEAE0] cursor-pointer"
+            >
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              Printable Kit &amp; Q&amp;A Sheet
+            </button>
+          ) : (
+            <span />
+          )}
           <button
             type="button"
             onClick={onClose}

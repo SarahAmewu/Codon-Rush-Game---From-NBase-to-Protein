@@ -1,5 +1,6 @@
 import {
   DNA_TO_MRNA,
+  findLatestBaseInDiscard,
   getExpectedMrnaBase,
   getUncompletedCodonCount,
   getValidFrameshiftTargets,
@@ -18,7 +19,6 @@ export function shouldBotMulligan(bot: Player): boolean {
     bot.strip.dnaBases.slice(startIdx, startIdx + 3).map((b) => DNA_TO_MRNA[b]),
   );
 
-  // Don't mulligan if holding a useful mutation or any card matching next 3 slots
   for (const card of bot.hand) {
     if (card.kind === 'MUTATION') return false;
     if (upcomingNeeded.has(card.base)) return false;
@@ -34,10 +34,12 @@ export function chooseBotPlayCard(
   bot: Player,
   allPlayers: Player[],
   baseCardsPlayedThisTurn: number,
+  discardPile: GameCard[] = [],
 ):
   | { type: 'BASE'; card: GameCard }
   | { type: 'FRAMESHIFT'; card: GameCard; targetPlayerId: string }
   | { type: 'POINT_MUTATION'; card: GameCard; targetPlayerId: string; giveCardId: string }
+  | { type: 'REPAIR_ENZYME'; card: GameCard }
   | null {
   // 1. Prioritize playing matching mRNA bases in left-to-right order (up to 3 per turn)
   if (baseCardsPlayedThisTurn < 3) {
@@ -46,6 +48,15 @@ export function chooseBotPlayCard(
       const match = bot.hand.find((c) => c.kind === 'BASE' && c.base === expected);
       if (match) {
         return { type: 'BASE', card: match };
+      }
+
+      // If bot holds Proofread/Repair Enzyme AND the latest discarded base matches its exact next needed base, recover it!
+      const repairCard = bot.hand.find(
+        (c) => c.kind === 'MUTATION' && c.mutation === 'REPAIR_ENZYME',
+      );
+      const latestDiscardBase = findLatestBaseInDiscard(discardPile);
+      if (repairCard && latestDiscardBase?.kind === 'BASE' && latestDiscardBase.base === expected) {
+        return { type: 'REPAIR_ENZYME', card: repairCard };
       }
     }
   }
@@ -57,7 +68,6 @@ export function chooseBotPlayCard(
   if (frameshiftCard) {
     const targets = getValidFrameshiftTargets(allPlayers, bot.id);
     if (targets.length > 0) {
-      // Target whoever is furthest ahead (or has 2 cards on an uncompleted codon)
       const sorted = [...targets].sort((a, b) => {
         const diffProgress = b.placedMrna.length - a.placedMrna.length;
         if (diffProgress !== 0) return diffProgress;
@@ -94,7 +104,7 @@ export function chooseBotPlayCard(
 }
 
 /**
- * Picks which card to discard when bot ends turn with 4 cards (keeps cards needed soonest).
+ * Picks which card to discard when bot ends turn with 4 cards (keeps cards needed soonest and values Repair shield).
  */
 export function chooseLeastUsefulCard(bot: Player, candidates: GameCard[]): GameCard {
   const remainingNeeded = bot.strip.dnaBases
@@ -107,11 +117,11 @@ export function chooseLeastUsefulCard(bot: Player, candidates: GameCard[]): Game
   for (const card of candidates) {
     let score = 0;
     if (card.kind === 'MUTATION') {
-      score = 25;
+      score = card.mutation === 'REPAIR_ENZYME' ? 40 : 25;
     } else {
       const firstNeededIdx = remainingNeeded.indexOf(card.base);
       if (firstNeededIdx === -1) {
-        score = -100; // Not needed at all anymore
+        score = -100;
       } else {
         score = 100 - firstNeededIdx * 8;
       }

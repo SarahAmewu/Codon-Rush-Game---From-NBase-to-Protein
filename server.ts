@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 import { RoomManager } from './server/roomManager.ts';
+import { getPackageManifest, streamGameZip } from './server/packager.ts';
+import { GEMINI_MODEL, isGeminiConfigured } from './server/gemini.ts';
 import type { ClientWsMessage, ServerWsMessage } from './src/game/multiplayerTypes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -28,6 +30,8 @@ const ALLOWED_CLIENT_TYPES = new Set<ClientWsMessage['type']>([
   'DECODE_CODON',
   'PLAY_FRAMESHIFT',
   'PLAY_POINT_MUTATION',
+  'PLAY_REPAIR_ENZYME',
+  'SEND_REACTION',
   'END_TURN',
   'DISCARD_CARD',
   'SHOUT_PROTEIN',
@@ -45,7 +49,20 @@ async function startServer() {
   app.use(express.json({ limit: '16kb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok' });
+    res.json({
+      status: 'ok',
+      geminiModel: GEMINI_MODEL,
+      geminiConfigured: isGeminiConfigured(),
+    });
+  });
+
+  app.get('/api/package/manifest', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getPackageManifest(__dirname));
+  });
+
+  app.get('/api/package/download', (_req, res) => {
+    streamGameZip(__dirname, res);
   });
 
   app.get('/api/rooms/:code', (req, res) => {

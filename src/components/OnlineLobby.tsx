@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   Bot,
   Check,
+  Clock,
   Copy,
   Link2,
   LogOut,
@@ -12,11 +13,15 @@ import {
 } from 'lucide-react';
 import type { OnlineRoomSettings, OnlineRoomSnapshot } from '../game/multiplayerTypes';
 import type { ConnectionStatus } from '../game/onlineClient';
+import type { DifficultyMode, ThemeId, TurnTimerOption } from '../game/types';
+import { ThemeSwitcher } from './ThemeSwitcher';
 
 interface OnlineLobbyProps {
   room: OnlineRoomSnapshot;
   connectionStatus: ConnectionStatus;
   errorMessage: string | null;
+  theme: ThemeId;
+  onChangeTheme: (theme: ThemeId) => void;
   musicMuted?: boolean;
   onToggleMusic?: () => void;
   onUpdateSettings: (settings: OnlineRoomSettings) => void;
@@ -30,6 +35,8 @@ export function OnlineLobby({
   room,
   connectionStatus,
   errorMessage,
+  theme,
+  onChangeTheme,
   musicMuted = false,
   onToggleMusic,
   onUpdateSettings,
@@ -53,23 +60,21 @@ export function OnlineLobby({
       setCopiedMode(mode);
       window.setTimeout(() => setCopiedMode(null), 2000);
     } catch {
-      // Fallback: ignore if clipboard is blocked
+      // Ignore if clipboard is blocked
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#0D2622] text-[#F7F4EC]">
+    <div className="min-h-screen text-[var(--rr-text)]">
       {/* Top Bar */}
-      <header className="border-b border-white/12 bg-[#0A1F1C]/85">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-6 px-6 py-4">
-          <span className="font-display text-xl font-extrabold tracking-tight text-[#FAF6EC] whitespace-nowrap shrink-0">
+      <header className="border-b border-[var(--rr-border)] bg-[var(--rr-header-bg)] backdrop-blur-xs">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-6 py-4">
+          <span className="font-display text-xl font-extrabold tracking-tight text-[var(--rr-text)] whitespace-nowrap shrink-0">
             Ribosome Race
           </span>
 
-          <div className="flex items-center gap-4 text-xs font-medium text-[#C5DAD3]">
-            <span className="font-mono whitespace-nowrap">
-              Online Room · {room.roomCode}
-            </span>
+          <div className="hidden sm:flex items-center gap-3 text-xs font-medium text-[var(--rr-text-muted)]">
+            <span className="font-mono whitespace-nowrap">Online Room · {room.roomCode}</span>
             <span aria-hidden="true">·</span>
             <span className="whitespace-nowrap">
               {connectionStatus === 'connected'
@@ -78,29 +83,29 @@ export function OnlineLobby({
                   ? 'Reconnecting...'
                   : 'Connecting...'}
             </span>
-            {onToggleMusic && (
-              <>
-                <span aria-hidden="true">·</span>
-                <button
-                  type="button"
-                  onClick={onToggleMusic}
-                  className="inline-flex items-center gap-1 hover:text-white transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  <Music className="h-3.5 w-3.5" aria-hidden="true" />
-                  Music: {musicMuted ? 'Off' : 'On'}
-                </button>
-              </>
-            )}
           </div>
 
-          <button
-            type="button"
-            onClick={onLeaveRoom}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/8 px-3.5 py-2 text-xs font-semibold text-[#FAF7F0] hover:bg-white/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-            Leave Room
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <ThemeSwitcher theme={theme} onChange={onChangeTheme} compact />
+            {onToggleMusic && (
+              <button
+                type="button"
+                onClick={onToggleMusic}
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--rr-border)] bg-[var(--rr-surface)] px-2.5 py-1.5 text-xs font-semibold text-[var(--rr-text)] hover:brightness-110 transition whitespace-nowrap cursor-pointer"
+              >
+                <Music className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">{musicMuted ? 'Off' : 'On'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onLeaveRoom}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--rr-border)] bg-[var(--rr-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--rr-text)] hover:brightness-110 transition whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              Leave
+            </button>
+          </div>
         </div>
       </header>
 
@@ -116,14 +121,14 @@ export function OnlineLobby({
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left: Shareable Room Code & Invite Card */}
-          <section className="rounded-2xl border border-[#D8CBB0] bg-[#FAF8F2] p-6 text-[#18221F] shadow-xl lg:col-span-5">
-            <p className="text-xs font-semibold text-[#55645F]">
+          <section className="rounded-2xl border border-[var(--rr-board-border)] bg-[var(--rr-board-bg)] p-6 text-[var(--rr-board-text)] shadow-xl lg:col-span-5">
+            <p className="text-xs font-semibold text-[var(--rr-board-muted)]">
               Invite Friends From Any Phone or Laptop
             </p>
-            <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#14201C]">
+            <h1 className="mt-1 font-display text-2xl font-extrabold tracking-tight">
               Waiting Room Lobby
             </h1>
-            <p className="mt-1.5 text-xs leading-relaxed text-[#4C5C57]">
+            <p className="mt-1.5 text-xs leading-relaxed text-[var(--rr-board-muted)]">
               Share this 5-character room code or direct link with 1 to 3 friends. Each player gets
               their own private hand and DNA template strip.
             </p>
@@ -164,16 +169,70 @@ export function OnlineLobby({
               </button>
             </div>
 
-            {/* Room Settings (Editable by Host, Read-only for Guests) */}
-            <div className="mt-6 border-t border-[#E1D8C5] pt-4">
+            {/* Room Settings */}
+            <div className="mt-6 border-t border-[var(--rr-board-border)] pt-4 space-y-3.5">
               <div className="flex items-baseline justify-between">
-                <h2 className="font-display text-sm font-bold text-[#14201C]">Room Rules</h2>
-                <span className="text-[11px] text-[#5B6B65]">
+                <h2 className="font-display text-sm font-bold">Room Rules</h2>
+                <span className="text-[11px] text-[var(--rr-board-muted)]">
                   {isHost ? 'Host controls' : 'Controlled by host'}
                 </span>
               </div>
 
-              <div className="mt-3 space-y-2.5">
+              {/* Difficulty Tier */}
+              <div>
+                <span className="block text-[11px] font-semibold text-[var(--rr-board-muted)] mb-1.5">
+                  Difficulty Tier
+                </span>
+                <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-[#EAE3D2] p-1">
+                  {(
+                    [
+                      ['STANDARD', 'Standard · 12 Bases'],
+                      ['CHALLENGE', 'Challenge · 15 Bases'],
+                    ] as [DifficultyMode, string][]
+                  ).map(([val, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      disabled={!isHost}
+                      onClick={() => onUpdateSettings({ ...room.settings, difficulty: val })}
+                      className={`rounded-md px-2.5 py-1.5 text-[11px] font-bold transition whitespace-nowrap ${
+                        room.settings.difficulty === val
+                          ? 'bg-[#133830] text-white shadow-xs'
+                          : 'text-[#3C4A45]'
+                      } ${isHost ? 'cursor-pointer' : 'opacity-80 cursor-default'}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Per-Turn Timer */}
+              <div>
+                <span className="flex items-center gap-1 text-[11px] font-semibold text-[var(--rr-board-muted)] mb-1.5">
+                  <Clock className="h-3 w-3" aria-hidden="true" />
+                  Per-Turn Timer (Anti-Stall)
+                </span>
+                <div className="grid grid-cols-3 gap-1.5 rounded-lg bg-[#EAE3D2] p-1">
+                  {([0, 30, 60] as TurnTimerOption[]).map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      disabled={!isHost}
+                      onClick={() => onUpdateSettings({ ...room.settings, turnTimerSeconds: sec })}
+                      className={`rounded-md px-2 py-1.5 text-[11px] font-bold transition whitespace-nowrap tabular-nums ${
+                        room.settings.turnTimerSeconds === sec
+                          ? 'bg-[#133830] text-white shadow-xs'
+                          : 'text-[#3C4A45]'
+                      } ${isHost ? 'cursor-pointer' : 'opacity-80 cursor-default'}`}
+                    >
+                      {sec === 0 ? 'Off' : `${sec}s`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
                 <label
                   className={`flex items-start gap-3 rounded-xl border border-[#E2DAC7] bg-white p-3 ${
                     isHost ? 'cursor-pointer hover:border-[#C5B798]' : 'opacity-80'
@@ -192,9 +251,11 @@ export function OnlineLobby({
                     className="mt-0.5 h-4 w-4 accent-[#133830]"
                   />
                   <div>
-                    <div className="text-xs font-bold text-[#17221E]">Mutation Action Cards</div>
+                    <div className="text-xs font-bold text-[#17221E]">
+                      Mutations &amp; Proofread Enzyme
+                    </div>
                     <div className="text-[11px] text-[#566560]">
-                      Point Mutation &amp; Frameshift cards included in the 60-card deck.
+                      Point Mutation, Frameshift &amp; Proofread shield cards included in deck.
                     </div>
                   </div>
                 </label>
@@ -228,14 +289,14 @@ export function OnlineLobby({
           </section>
 
           {/* Right: Seated Players & Start Controls */}
-          <section className="flex flex-col justify-between rounded-2xl border border-white/14 bg-[#11312B] p-6 shadow-xl lg:col-span-7">
+          <section className="flex flex-col justify-between rounded-2xl border border-[var(--rr-border)] bg-[var(--rr-surface)] p-6 shadow-xl lg:col-span-7">
             <div>
-              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-white/12 pb-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--rr-border)] pb-3">
                 <div>
-                  <h2 className="font-display text-xl font-bold text-[#FAF6EC]">
+                  <h2 className="font-display text-xl font-bold text-[var(--rr-text)]">
                     Players at Table ({room.players.length}/4)
                   </h2>
-                  <p className="text-xs text-[#B9D0C8]">
+                  <p className="text-xs text-[var(--rr-text-muted)]">
                     2 to 4 players needed to deal DNA strips and start the race.
                   </p>
                 </div>
@@ -244,7 +305,7 @@ export function OnlineLobby({
                   <button
                     type="button"
                     onClick={onAddBot}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/8 px-3 py-1.5 text-xs font-semibold text-[#FAF7F0] hover:bg-white/15 transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--rr-text)] hover:brightness-110 transition whitespace-nowrap cursor-pointer"
                   >
                     <Bot className="h-3.5 w-3.5" aria-hidden="true" />
                     Add Lab Bot
@@ -260,13 +321,15 @@ export function OnlineLobby({
                     return (
                       <div
                         key={seatIdx}
-                        className="flex items-center justify-between rounded-xl border border-dashed border-white/18 bg-[#0C2420]/60 px-4 py-3.5 text-xs text-[#9BB4AD]"
+                        className="flex items-center justify-between rounded-xl border border-dashed border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] px-4 py-3.5 text-xs text-[var(--rr-text-muted)]"
                       >
                         <div className="flex items-center gap-2.5">
                           <UserPlus className="h-4 w-4 opacity-70" aria-hidden="true" />
                           <span>Open Seat {seatIdx + 1} — Waiting for a friend to join...</span>
                         </div>
-                        <span className="font-mono text-[11px] opacity-75">Strip {seatIdx + 1}</span>
+                        <span className="font-mono text-[11px] opacity-75">
+                          Strip {seatIdx + 1}
+                        </span>
                       </div>
                     );
                   }
@@ -277,16 +340,16 @@ export function OnlineLobby({
                       key={player.id}
                       className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3.5 ${
                         isYou
-                          ? 'border-[#EAB308]/60 bg-[#174139]'
-                          : 'border-white/14 bg-[#0D2823]'
+                          ? 'border-[var(--rr-accent)] bg-[var(--rr-surface-subtle)] ring-1 ring-[var(--rr-accent)]/30'
+                          : 'border-[var(--rr-border)] bg-[var(--rr-surface-subtle)]'
                       }`}
                     >
                       <div className="min-w-0">
                         <div className="flex items-baseline gap-2">
-                          <span className="font-display text-base font-bold text-[#FAF7F0] truncate">
+                          <span className="font-display text-base font-bold text-[var(--rr-text)] truncate">
                             {player.name}
                           </span>
-                          <span className="font-mono text-[11px] font-semibold text-[#F5D27A] whitespace-nowrap">
+                          <span className="font-mono text-[11px] font-semibold text-[var(--rr-accent)] whitespace-nowrap">
                             {[
                               isYou ? 'You' : null,
                               player.isHost ? 'Host' : null,
@@ -296,7 +359,7 @@ export function OnlineLobby({
                               .join(' · ')}
                           </span>
                         </div>
-                        <div className="mt-0.5 text-xs text-[#B8CFC8]">
+                        <div className="mt-0.5 text-xs text-[var(--rr-text-muted)]">
                           {player.isBot
                             ? 'Automated ribosome opponent'
                             : player.connected
@@ -310,7 +373,7 @@ export function OnlineLobby({
                           type="button"
                           onClick={() => onRemoveBot(player.id)}
                           aria-label={`Remove ${player.name}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-medium text-[#D6E4DF] hover:bg-white/10 cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--rr-border)] px-2.5 py-1.5 text-xs font-medium text-[var(--rr-text-muted)] hover:text-[var(--rr-text)] cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Remove
@@ -323,10 +386,10 @@ export function OnlineLobby({
             </div>
 
             {/* Bottom Start CTA */}
-            <div className="mt-6 border-t border-white/12 pt-5">
+            <div className="mt-6 border-t border-[var(--rr-border)] pt-5">
               {isHost ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-xs text-[#C2D8D1]">
+                  <p className="text-xs text-[var(--rr-text-muted)]">
                     {room.players.length < 2
                       ? 'Share the room code with a friend or click Add Lab Bot to start.'
                       : 'Everyone ready? Click Start Online Race to deal strips and cards.'}
@@ -335,14 +398,14 @@ export function OnlineLobby({
                     type="button"
                     disabled={!canStart}
                     onClick={onStartMatch}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#EAB308] px-6 py-3 text-sm font-extrabold text-[#1E1A08] shadow-md hover:bg-[#FACC15] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[var(--rr-accent)] px-6 py-3 text-sm font-extrabold text-[var(--rr-accent-text)] shadow-md hover:bg-[var(--rr-accent-hover)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                     Start Online Race
                   </button>
                 </div>
               ) : (
-                <p className="text-sm font-medium text-[#D4E4DF]">
+                <p className="text-sm font-medium text-[var(--rr-text-muted)]">
                   Waiting for the host to deal DNA template strips and start the match...
                 </p>
               )}

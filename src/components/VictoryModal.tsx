@@ -1,6 +1,7 @@
 import { Award, RotateCcw, Settings2 } from 'lucide-react';
 import { CODON_BY_ID } from '../game/constants';
 import type { Player } from '../game/types';
+import { ConfettiBurst } from './ConfettiBurst';
 import { PolypeptideString } from './PolypeptideString';
 
 interface VictoryModalProps {
@@ -22,6 +23,9 @@ export function VictoryModal({
   canPlayAgain = true,
   backLabel = 'Change Setup',
 }: VictoryModalProps) {
+  const totalCodons = winner.strip.codons.length;
+  const totalBases = winner.strip.dnaBases.length;
+
   const standings = [...players].sort((a, b) => {
     if (a.id === winner.id) return -1;
     if (b.id === winner.id) return 1;
@@ -35,25 +39,30 @@ export function VictoryModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="victory-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs overflow-y-auto"
     >
-      <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[#D8CBB0] bg-[#FAF8F2] text-[#18221F] shadow-2xl">
+      <ConfettiBurst />
+
+      <div className="relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-[#D8CBB0] bg-[#FAF8F2] text-[#18221F] shadow-2xl my-auto">
         {/* Top Banner */}
         <div className="bg-[#11352E] px-6 py-6 text-[#FAF7F0]">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#F5D27A]">
             <Award className="h-4 w-4" aria-hidden="true" />
             <span>Polypeptide Complete · Turn {turnNumber}</span>
           </div>
-          <h2 id="victory-title" className="mt-1 font-display text-3xl sm:text-4xl font-extrabold tracking-tight">
+          <h2
+            id="victory-title"
+            className="mt-1 font-display text-3xl sm:text-4xl font-extrabold tracking-tight"
+          >
             &ldquo;PROTEIN!&rdquo; — {winner.name} Wins
           </h2>
           <p className="mt-1.5 text-sm text-[#CBE0D9]">
-            All 12 DNA bases transcribed, all 4 codons decoded, and the Red STOP bead locked onto
-            the polypeptide chain.
+            All {totalBases} DNA bases transcribed, all {totalCodons} codons decoded, and the Red
+            STOP bead locked onto the polypeptide chain.
           </p>
 
-          <div className="mt-5 flex justify-center rounded-xl border border-white/12 bg-[#0B231F] py-4 px-4">
-            <PolypeptideString beads={winner.beads} />
+          <div className="mt-5 flex justify-center rounded-xl border border-white/12 bg-[#0B231F] py-4 px-4 overflow-x-auto">
+            <PolypeptideString beads={winner.beads} totalSlots={totalCodons} />
           </div>
         </div>
 
@@ -63,7 +72,11 @@ export function VictoryModal({
             <h3 className="font-display text-sm font-bold text-[#14201C]">
               Synthesized Protein Summary ({winner.strip.label})
             </h3>
-            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div
+              className={`mt-2 grid grid-cols-2 gap-2 ${
+                totalCodons >= 5 ? 'sm:grid-cols-5' : 'sm:grid-cols-4'
+              }`}
+            >
               {winner.strip.codons.map((dnaCodon, idx) => {
                 const mrnaCodon = winner.placedMrna
                   .slice(idx * 3, idx * 3 + 3)
@@ -98,7 +111,7 @@ export function VictoryModal({
               {standings.map((p, index) => (
                 <div
                   key={p.id}
-                  className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs"
                 >
                   <div className="flex items-center gap-2.5">
                     <span className="font-mono font-bold text-[#5C6C66] tabular-nums">
@@ -108,7 +121,8 @@ export function VictoryModal({
                     <span className="text-[#667670]">{p.strip.label}</span>
                   </div>
                   <div className="font-mono font-semibold text-[#1E4A3D] tabular-nums">
-                    {p.beads.length}/4 beads · {p.placedMrna.length}/12 bases
+                    {p.beads.length}/{p.strip.codons.length} beads · {p.placedMrna.length}/
+                    {p.strip.dnaBases.length} bases
                   </div>
                 </div>
               ))}

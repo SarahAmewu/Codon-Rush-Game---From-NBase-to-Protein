@@ -3,25 +3,34 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  Clock,
+  Compass,
   Copy,
   Eye,
   Lightbulb,
   LogOut,
+  MessageSquare,
   Music,
+  Printer,
   RefreshCw,
   RotateCcw,
   Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { DecoderMenu } from './components/DecoderMenu';
 import { DnaStripBoard } from './components/DnaStripBoard';
+import { DownloadPackageModal } from './components/DownloadPackageModal';
+import { GuidedWalkthrough } from './components/GuidedWalkthrough';
 import { MrnaCard, MrnaCardBack } from './components/MrnaCard';
 import { MutationModal } from './components/MutationModal';
 import { OnlineLobby } from './components/OnlineLobby';
 import { OpponentTray } from './components/OpponentTray';
 import { PolypeptideString } from './components/PolypeptideString';
+import { PrintableKitModal } from './components/PrintableKitModal';
 import { RulesModal } from './components/RulesModal';
+import { ThemeSwitcher } from './components/ThemeSwitcher';
 import { TitleScreen } from './components/TitleScreen';
 import { VictoryModal } from './components/VictoryModal';
 import {
@@ -36,13 +45,18 @@ import {
   DNA_STRIPS,
   DNA_TO_MRNA,
   MRNA_CARD_STYLE,
+  TABLE_REACTIONS,
+  THEMES,
   buildDeck,
   decodeCodon,
   drawCardsWithReshuffle,
+  findLatestBaseInDiscard,
+  findRepairShieldCard,
   getCodonBasesAt,
   getExpectedDnaBase,
   getExpectedMrnaBase,
   getMatchingCardIds,
+  getStripsForDifficulty,
   getUnclaimedCodonIndex,
   getUncompletedCodonCount,
   shuffle,
@@ -51,17 +65,22 @@ import type {
   OnlineRoomSettings,
   OnlineRoomSnapshot,
   ServerWsMessage,
+  SoundHint,
 } from './game/multiplayerTypes';
 import { OnlineRoomClient, type ConnectionStatus } from './game/onlineClient';
 import { soundFx } from './game/sound';
 import type {
   AppScreen,
   CodonEntry,
+  DifficultyMode,
   FeedbackBanner,
   GameCard,
   GameConfig,
   MutationCard,
   Player,
+  ReactionId,
+  TableReactionEvent,
+  ThemeId,
   TurnLogEntry,
   TurnPhase,
 } from './game/types';
@@ -74,27 +93,32 @@ function readInitialInviteCode(): string {
   return cleaned.length === 5 ? cleaned : '';
 }
 
+function readInitialTheme(): ThemeId {
+  try {
+    const saved = window.localStorage.getItem('ribosome-race-theme');
+    if (saved && THEMES.some((t) => t.id === saved)) {
+      return saved as ThemeId;
+    }
+  } catch {
+    // Ignore storage restriction
+  }
+  return 'felt';
+}
+
 const INITIAL_INVITE_CODE = readInitialInviteCode();
 
 const DEFAULT_CONFIG: GameConfig = {
   mode: INITIAL_INVITE_CODE ? 'ONLINE' : 'VS_BOTS',
   playerCount: 3,
+  difficulty: 'STANDARD',
   includeMutations: true,
   guidedHints: true,
+  turnTimerSeconds: 0,
+  showWalkthrough: true,
   playerNames: ['You (Ribosome 1)', 'Player 2', 'Player 3', 'Player 4'],
 };
 
-function playSoundHint(
-  hint?:
-    | 'draw'
-    | 'discard'
-    | 'place'
-    | 'bead'
-    | 'mutation'
-    | 'mulligan'
-    | 'error'
-    | 'victory',
-) {
+function playSoundHint(hint?: SoundHint) {
   switch (hint) {
     case 'draw':
       soundFx.playCardDraw();
@@ -111,6 +135,9 @@ function playSoundHint(
     case 'mutation':
       soundFx.playMutation();
       break;
+    case 'repair':
+      soundFx.playRepairShield();
+      break;
     case 'mulligan':
       soundFx.playMulligan();
       break;
@@ -123,9 +150,102 @@ function playSoundHint(
   }
 }
 
+function ThemeBackdrop({ theme, feltFailed, onFeltError }: { theme: ThemeId; feltFailed: boolean; onFeltError: () => void }) {
+  if (theme === 'felt') {
+    if (feltFailed) return null;
+    return (
+      <div className="pointer-events-none fixed inset-0 z-0 opacity-35 no-print" aria-hidden="true">
+        <img
+          src={ASSETS.feltTexture}
+          alt=""
+          referrerPolicy="no-referrer"
+          onError={onFeltError}
+          className="h-full w-full object-cover"
+        />
+      </div>
+    );
+  }
+
+  if (theme === 'molecular') {
+    return (
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden no-print" aria-hidden="true">
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 18% 12%, rgba(34, 211, 238, 0.14), transparent 44%), radial-gradient(circle at 86% 82%, rgba(56, 189, 248, 0.12), transparent 42%)',
+          }}
+        />
+        <svg
+          className="h-full w-full opacity-[0.14]"
+          xmlns="http://www.w3.org/2000/svg"
+          preserveAspectRatio="xMidYMid slice"
+          viewBox="0 0 1440 900"
+        >
+          {/* Subtle phospholipid membrane arc & nuclear envelope */}
+          <circle cx="1320" cy="140" r="240" fill="none" stroke="#38BDF8" strokeWidth="1.5" strokeDasharray="8 8" />
+          <circle cx="1320" cy="140" r="222" fill="none" stroke="#22D3EE" strokeWidth="1" />
+          <circle cx="110" cy="790" r="210" fill="none" stroke="#38BDF8" strokeWidth="1.5" strokeDasharray="6 10" />
+          {/* Ribosome subunit silhouettes */}
+          <ellipse cx="210" cy="180" rx="46" ry="26" fill="none" stroke="#22D3EE" strokeWidth="1.2" />
+          <ellipse cx="210" cy="212" rx="30" ry="15" fill="none" stroke="#22D3EE" strokeWidth="1.2" />
+          {/* Gentle double helix wave across background */}
+          <path
+            d="M -40 460 Q 180 350 400 460 T 840 460 T 1280 460 T 1520 460"
+            fill="none"
+            stroke="#38BDF8"
+            strokeWidth="1.6"
+          />
+          <path
+            d="M -40 460 Q 180 570 400 460 T 840 460 T 1280 460 T 1520 460"
+            fill="none"
+            stroke="#22D3EE"
+            strokeWidth="1.6"
+          />
+          {/* Base-pair rungs */}
+          {[80, 160, 240, 320, 500, 580, 660, 740, 940, 1020, 1100, 1180].map((x) => (
+            <line
+              key={x}
+              x1={x}
+              y1="422"
+              x2={x}
+              y2="498"
+              stroke="#7DD3FC"
+              strokeWidth="1"
+              strokeOpacity="0.65"
+            />
+          ))}
+        </svg>
+      </div>
+    );
+  }
+
+  if (theme === 'lab') {
+    return (
+      <div
+        className="pointer-events-none fixed inset-0 z-0 rr-lab-grid opacity-80 no-print"
+        aria-hidden="true"
+      />
+    );
+  }
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-0 rr-helix-grid no-print" aria-hidden="true">
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 0%, rgba(212, 168, 83, 0.12), transparent 52%)',
+        }}
+      />
+    </div>
+  );
+}
+
 export default function App() {
   const [config, setConfig] = useState<GameConfig>(DEFAULT_CONFIG);
   const [screen, setScreen] = useState<AppScreen>('TITLE_MENU');
+  const [theme, setTheme] = useState<ThemeId>(readInitialTheme);
 
   // --- LOCAL GAME STATE ---
   const [players, setPlayers] = useState<Player[]>([]);
@@ -139,6 +259,7 @@ export default function App() {
   const [winnerId, setWinnerId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<FeedbackBanner | null>(null);
   const [turnLog, setTurnLog] = useState<TurnLogEntry[]>([]);
+  const [localTurnDeadlineMs, setLocalTurnDeadlineMs] = useState<number | null>(null);
 
   // --- ONLINE MULTIPLAYER STATE ---
   const [onlineRoom, setOnlineRoom] = useState<OnlineRoomSnapshot | null>(null);
@@ -147,17 +268,26 @@ export default function App() {
   const [onlineBusy, setOnlineBusy] = useState(false);
   const [onlineDiscardPicking, setOnlineDiscardPicking] = useState(false);
   const [roomCodeCopied, setRoomCodeCopied] = useState(false);
+  const [activeReactionToast, setActiveReactionToast] = useState<TableReactionEvent | null>(null);
+  const [reactionCooldownUntil, setReactionCooldownUntil] = useState(0);
 
   // --- SHARED UI STATE ---
   const [shakingCardId, setShakingCardId] = useState<string | null>(null);
   const [wrongCodonId, setWrongCodonId] = useState<string | null>(null);
   const [activeMutationCard, setActiveMutationCard] = useState<MutationCard | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [printableKitOpen, setPrintableKitOpen] = useState(false);
+  const [downloadModalOpen, setDownloadModalOpen] = useState(false);
+  const [walkthroughOpen, setWalkthroughOpen] = useState(false);
+  const [turnBannerText, setTurnBannerText] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [soundMuted, setSoundMuted] = useState(false);
   const [musicMuted, setMusicMuted] = useState(false);
   const [feltFailed, setFeltFailed] = useState(false);
 
   const clientRef = useRef<OnlineRoomClient | null>(null);
+  const prevForegroundActingRef = useRef(false);
+  const reactionTimerRef = useRef<number | null>(null);
   const idCounterRef = useRef(1);
   const nextId = () => {
     idCounterRef.current += 1;
@@ -165,6 +295,15 @@ export default function App() {
   };
 
   const isOnlineSession = onlineRoom !== null;
+
+  const handleChangeTheme = useCallback((nextTheme: ThemeId) => {
+    setTheme(nextTheme);
+    try {
+      window.localStorage.setItem('ribosome-race-theme', nextTheme);
+    } catch {
+      // Ignore storage restriction
+    }
+  }, []);
 
   const pushBanner = useCallback(
     (tone: FeedbackBanner['tone'], title: string, detail: string) => {
@@ -174,7 +313,9 @@ export default function App() {
   );
 
   const pushLog = useCallback((playerName: string, message: string, turn: number) => {
-    setTurnLog((prev) => [{ id: nextId(), turnNumber: turn, playerName, message }, ...prev].slice(0, 8));
+    setTurnLog((prev) =>
+      [{ id: nextId(), turnNumber: turn, playerName, message }, ...prev].slice(0, 8),
+    );
   }, []);
 
   const toggleSound = () => {
@@ -189,7 +330,7 @@ export default function App() {
     setMusicMuted(nextMuted);
   };
 
-  // Start the slow background game song on the first user gesture & play tactile click on UI buttons
+  // Start the slow background game song on first user gesture & play tactile click on UI buttons
   useEffect(() => {
     const unlockAudio = () => {
       soundFx.unlockAndStartMusic();
@@ -240,7 +381,13 @@ export default function App() {
         }
 
         if (msg.type === 'ROOM_STATE') {
-          setOnlineRoom(msg.state);
+          setOnlineRoom((prev) => {
+            // Enable walkthrough when an online match freshly transitions from LOBBY/VICTORY to PLAYING
+            if (prev && prev.status !== 'PLAYING' && msg.state.status === 'PLAYING') {
+              setWalkthroughOpen(config.showWalkthrough);
+            }
+            return msg.state;
+          });
           setOnlineError(null);
           setOnlineDiscardPicking(false);
           if (msg.state.feedback) {
@@ -254,6 +401,19 @@ export default function App() {
             setScreen('PLAYING');
           }
           playSoundHint(msg.soundHint);
+          return;
+        }
+
+        if (msg.type === 'REACTION') {
+          soundFx.playReactionPop();
+          setActiveReactionToast(msg.reaction);
+          if (reactionTimerRef.current !== null) {
+            window.clearTimeout(reactionTimerRef.current);
+          }
+          reactionTimerRef.current = window.setTimeout(() => {
+            setActiveReactionToast(null);
+            reactionTimerRef.current = null;
+          }, 2600);
           return;
         }
 
@@ -284,10 +444,13 @@ export default function App() {
 
     clientRef.current = client;
     return client;
-  }, [pushBanner]);
+  }, [pushBanner, config.showWalkthrough]);
 
   useEffect(() => {
     return () => {
+      if (reactionTimerRef.current !== null) {
+        window.clearTimeout(reactionTimerRef.current);
+      }
       clientRef.current?.disconnect();
       clientRef.current = null;
     };
@@ -302,12 +465,20 @@ export default function App() {
         type: 'CREATE_ROOM',
         playerName,
         settings: {
+          difficulty: config.difficulty,
           includeMutations: config.includeMutations,
           guidedHints: config.guidedHints,
+          turnTimerSeconds: config.turnTimerSeconds,
         },
       });
     },
-    [config.guidedHints, config.includeMutations, ensureOnlineClient],
+    [
+      config.difficulty,
+      config.guidedHints,
+      config.includeMutations,
+      config.turnTimerSeconds,
+      ensureOnlineClient,
+    ],
   );
 
   const handleJoinOnlineRoom = useCallback(
@@ -333,9 +504,9 @@ export default function App() {
     setOnlineBusy(false);
     setOnlineDiscardPicking(false);
     setActiveMutationCard(null);
+    setActiveReactionToast(null);
     setScreen('TITLE_MENU');
 
-    // Clean ?room= param from URL without reloading
     if (typeof window !== 'undefined' && window.location.search.includes('room=')) {
       window.history.replaceState({}, '', window.location.pathname);
     }
@@ -357,6 +528,18 @@ export default function App() {
     clientRef.current?.send({ type: 'START_GAME' });
   }, []);
 
+  const handleSendReaction = useCallback(
+    (reactionId: ReactionId) => {
+      if (!onlineRoom) return;
+      const now = Date.now();
+      if (now < reactionCooldownUntil) return;
+      setReactionCooldownUntil(now + 2000);
+      window.setTimeout(() => setReactionCooldownUntil(0), 2050);
+      clientRef.current?.send({ type: 'SEND_REACTION', reactionId });
+    },
+    [onlineRoom, reactionCooldownUntil],
+  );
+
   const handleCopyRoomCode = async () => {
     if (!onlineRoom) return;
     try {
@@ -377,8 +560,9 @@ export default function App() {
         return;
       }
 
-      const shuffledStrips = shuffle(DNA_STRIPS).slice(0, cfg.playerCount);
-      const deck = buildDeck(cfg.includeMutations);
+      const stripPool = getStripsForDifficulty(cfg.difficulty);
+      const shuffledStrips = shuffle(stripPool).slice(0, cfg.playerCount);
+      const deck = buildDeck(cfg.includeMutations, cfg.difficulty);
 
       const createdPlayers: Player[] = shuffledStrips.map((strip, idx) => {
         const isBot = cfg.mode === 'VS_BOTS' && idx > 0;
@@ -410,12 +594,19 @@ export default function App() {
       setActiveMutationCard(null);
       setShakingCardId(null);
       setWrongCodonId(null);
+      setWalkthroughOpen(cfg.showWalkthrough);
+      setLocalTurnDeadlineMs(
+        cfg.turnTimerSeconds > 0 && !createdPlayers[0].isBot
+          ? Date.now() + cfg.turnTimerSeconds * 1000
+          : null,
+      );
+      const tierLabel = cfg.difficulty === 'CHALLENGE' ? 'Challenge (15-base)' : 'Standard (12-base)';
       setTurnLog([
         {
           id: nextId(),
           turnNumber: 1,
           playerName: 'Table',
-          message: `Dealt 3 mRNA cards each (${deck.length} left in Draw Deck).`,
+          message: `${tierLabel} race started! Dealt 3 mRNA cards each (${deck.length} in Draw Deck).`,
         },
       ]);
       setFeedback({
@@ -469,6 +660,10 @@ export default function App() {
   const effectiveGuidedHints = onlineRoom
     ? onlineRoom.settings.guidedHints
     : config.guidedHints;
+  const effectiveDifficulty: DifficultyMode = onlineRoom
+    ? onlineRoom.settings.difficulty
+    : config.difficulty;
+  const effectiveTurnDeadlineMs = onlineRoom ? onlineRoom.turnDeadlineMs : localTurnDeadlineMs;
   const effectiveTurnLog = onlineRoom ? onlineRoom.turnLog : turnLog;
   const effectiveFeedback = feedback ?? (onlineRoom ? onlineRoom.feedback : null);
 
@@ -497,6 +692,10 @@ export default function App() {
     }
     return !activePlayer.isBot;
   }, [screen, activePlayer, onlineRoom]);
+
+  const isForegroundActing = Boolean(
+    isHumanActing && foregroundPlayer && activePlayer && foregroundPlayer.id === activePlayer.id,
+  );
 
   const pendingCodonIndex = useMemo(() => {
     if (!activePlayer || effectiveTurnPhase !== 'DECODE_CODON') return null;
@@ -527,6 +726,46 @@ export default function App() {
     effectiveBasePlayedThisTurn,
   ]);
 
+  // "Your Turn!" banner flash + chime when turn shifts to the player
+  useEffect(() => {
+    const wasActing = prevForegroundActingRef.current;
+    prevForegroundActingRef.current = isForegroundActing;
+
+    if (!wasActing && isForegroundActing && screen === 'PLAYING' && foregroundPlayer) {
+      if (onlineRoom || config.mode === 'VS_BOTS') {
+        soundFx.playYourTurnChime();
+        setTurnBannerText(`Your Turn — Draw 1 Card!`);
+        const timer = window.setTimeout(() => setTurnBannerText(null), 1850);
+        return () => window.clearTimeout(timer);
+      }
+    }
+  }, [isForegroundActing, screen, foregroundPlayer, onlineRoom, config.mode]);
+
+  const prevTurnNumberRef = useRef(effectiveTurnNumber);
+  // Auto-dismiss Turn-1 walkthrough when Turn 1 completes, while still allowing manual re-open later
+  useEffect(() => {
+    const prev = prevTurnNumberRef.current;
+    prevTurnNumberRef.current = effectiveTurnNumber;
+    if (prev === 1 && effectiveTurnNumber > 1) {
+      setWalkthroughOpen(false);
+    }
+  }, [effectiveTurnNumber]);
+
+  // Live countdown ticker for Turn Timer (both Online and Local)
+  useEffect(() => {
+    if (!effectiveTurnDeadlineMs || screen !== 'PLAYING') return;
+    setNowMs(Date.now());
+    const interval = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 250);
+    return () => window.clearInterval(interval);
+  }, [effectiveTurnDeadlineMs, screen]);
+
+  const remainingTimerSeconds = useMemo(() => {
+    if (!effectiveTurnDeadlineMs || screen !== 'PLAYING') return null;
+    return Math.max(0, Math.ceil((effectiveTurnDeadlineMs - nowMs) / 1000));
+  }, [effectiveTurnDeadlineMs, nowMs, screen]);
+
   const advanceToNextTurn = useCallback(
     (nextPlayers: Player[]) => {
       const nextIndex = (currentPlayerIndex + 1) % nextPlayers.length;
@@ -541,14 +780,19 @@ export default function App() {
       setBotStepTick((t) => t + 1);
 
       if (config.mode === 'PASS_AND_PLAY' && !nextPlayer.isBot) {
+        setLocalTurnDeadlineMs(null);
         setScreen('HANDOFF');
       } else if (!nextPlayer.isBot) {
+        setLocalTurnDeadlineMs(
+          config.turnTimerSeconds > 0 ? Date.now() + config.turnTimerSeconds * 1000 : null,
+        );
         pushBanner(
           'info',
           `${nextPlayer.name}'s Turn — Step 1: Draw 1 Card`,
           'Draw 1 card from the center deck or spend your turn on a Mulligan.',
         );
       } else {
+        setLocalTurnDeadlineMs(null);
         pushBanner(
           'info',
           `${nextPlayer.name} is synthesizing...`,
@@ -556,8 +800,94 @@ export default function App() {
         );
       }
     },
-    [config.mode, currentPlayerIndex, turnNumber, pushBanner],
+    [config.mode, config.turnTimerSeconds, currentPlayerIndex, turnNumber, pushBanner],
   );
+
+  // Local turn timer auto-resolution (matches server anti-stall behavior)
+  useEffect(() => {
+    if (onlineRoom || screen !== 'PLAYING' || !localTurnDeadlineMs || !activePlayer || activePlayer.isBot) {
+      return;
+    }
+    const msLeft = localTurnDeadlineMs - Date.now();
+    const timeout = window.setTimeout(() => {
+      setLocalTurnDeadlineMs(null);
+
+      if (turnPhase === 'READY_TO_SHOUT') {
+        soundFx.playProteinVictory();
+        setWinnerId(activePlayer.id);
+        setScreen('VICTORY');
+        return;
+      }
+
+      let nextPlayers = [...players];
+      let nextDraw = [...drawPile];
+      let nextDiscard = [...discardPile];
+      let curr = { ...activePlayer, hand: [...activePlayer.hand], beads: [...activePlayer.beads] };
+
+      if (turnPhase === 'DECODE_CODON') {
+        const unclaimedIdx = getUnclaimedCodonIndex(curr);
+        if (unclaimedIdx !== null) {
+          const bases = getCodonBasesAt(curr, unclaimedIdx);
+          const entry = bases ? decodeCodon(bases) : null;
+          if (entry) {
+            curr.beads.push(entry.id);
+            if (curr.beads.length >= curr.strip.codons.length) {
+              nextPlayers = nextPlayers.map((p, idx) => (idx === currentPlayerIndex ? curr : p));
+              setPlayers(nextPlayers);
+              soundFx.playProteinVictory();
+              setWinnerId(curr.id);
+              setScreen('VICTORY');
+              return;
+            }
+          }
+        }
+      }
+
+      if (turnPhase === 'START_TURN') {
+        const res = drawCardsWithReshuffle(nextDraw, nextDiscard, 1);
+        curr.hand.push(...res.drawn);
+        nextDraw = res.nextDrawPile;
+        nextDiscard = res.nextDiscardPile;
+      }
+
+      let didDiscard = false;
+      if (curr.hand.length > 3) {
+        const worst = chooseLeastUsefulCard(curr, curr.hand);
+        if (worst) {
+          curr.hand = curr.hand.filter((c) => c.id !== worst.id);
+          nextDiscard.push(worst);
+          didDiscard = true;
+        }
+      }
+
+      nextPlayers = nextPlayers.map((p, idx) => (idx === currentPlayerIndex ? curr : p));
+      setPlayers(nextPlayers);
+      setDrawPile(nextDraw);
+      setDiscardPile(nextDiscard);
+      if (didDiscard) soundFx.playCardDiscard();
+      pushLog(
+        curr.name,
+        `Turn timer expired — auto-completed turn${didDiscard ? ' and discarded 1 card' : ''}.`,
+        turnNumber,
+      );
+      advanceToNextTurn(nextPlayers);
+    }, Math.max(0, msLeft));
+
+    return () => window.clearTimeout(timeout);
+  }, [
+    onlineRoom,
+    screen,
+    localTurnDeadlineMs,
+    activePlayer,
+    turnPhase,
+    players,
+    drawPile,
+    discardPile,
+    currentPlayerIndex,
+    turnNumber,
+    pushLog,
+    advanceToNextTurn,
+  ]);
 
   // --- STEP 1: DRAW 1 CARD ---
   const handleDrawCard = useCallback(() => {
@@ -596,12 +926,14 @@ export default function App() {
           ? `mRNA ${drawnCard.base} (${MRNA_CARD_STYLE[drawnCard.base].name})`
           : drawnCard.mutation === 'POINT_MUTATION'
             ? 'Point Mutation action card'
-            : 'Frameshift action card'
+            : drawnCard.mutation === 'FRAMESHIFT'
+              ? 'Frameshift action card'
+              : 'Proofread Enzyme shield card'
         : 'no card (deck empty)';
       pushBanner(
         'info',
         `Drew ${drawnLabel}${reshuffleNote}`,
-        'Step 2: Play 1–3 matching mRNA cards in left-to-right order, play a Mutation, or finish your turn.',
+        'Step 2: Play 1–3 matching mRNA cards in left-to-right order, play an Action card, or finish your turn.',
       );
       pushLog(activePlayer.name, `Drew 1 card.${reshuffleNote}`, turnNumber);
     } else {
@@ -731,10 +1063,11 @@ export default function App() {
       setBotStepTick((t) => t + 1);
       soundFx.playCardPlace();
 
+      const totalBases = updatedPlayer.strip.dnaBases.length;
       const completedCodonIdx = getUnclaimedCodonIndex(updatedPlayer);
       pushLog(
         activePlayer.name,
-        `Transcribed DNA ${expectedDna} → mRNA ${card.base} (slot ${updatedPlayer.placedMrna.length}/12).`,
+        `Transcribed DNA ${expectedDna} → mRNA ${card.base} (slot ${updatedPlayer.placedMrna.length}/${totalBases}).`,
         turnNumber,
       );
 
@@ -814,17 +1147,18 @@ export default function App() {
       setBotStepTick((t) => t + 1);
       soundFx.playBeadSnap();
 
+      const totalCodons = updatedPlayer.strip.codons.length;
       pushLog(
         activePlayer.name,
-        `Translated ${entry.bases.join('-')} → ${entry.name} (${entry.id}) bead attached (${updatedPlayer.beads.length}/4).`,
+        `Translated ${entry.bases.join('-')} → ${entry.name} (${entry.id}) bead attached (${updatedPlayer.beads.length}/${totalCodons}).`,
         turnNumber,
       );
 
-      if (updatedPlayer.beads.length >= 4) {
+      if (updatedPlayer.beads.length >= totalCodons) {
         setTurnPhase('READY_TO_SHOUT');
         pushBanner(
           'success',
-          `All 4 Amino Acid Beads Linked!`,
+          `All ${totalCodons} Amino Acid Beads Linked!`,
           activePlayer.isBot
             ? `${activePlayer.name} completed the polypeptide chain!`
             : `Your polypeptide chain is complete (MET → STOP). Click "SHOUT PROTEIN!" to claim victory!`,
@@ -854,7 +1188,56 @@ export default function App() {
     ],
   );
 
-  // --- STEP 2C: MUTATION ACTION CARDS ---
+  // --- STEP 2C: MUTATION & PROOFREAD REPAIR ACTION CARDS ---
+  const applyRepairEnzyme = useCallback(
+    (card: MutationCard) => {
+      if (onlineRoom) {
+        if (!isHumanActing || onlineRoom.turnPhase !== 'PLAY_PHASE') return;
+        clientRef.current?.send({ type: 'PLAY_REPAIR_ENZYME', cardId: card.id });
+        return;
+      }
+
+      if (!activePlayer || turnPhase !== 'PLAY_PHASE') return;
+
+      const recovered = findLatestBaseInDiscard(discardPile);
+      if (!recovered || recovered.kind !== 'BASE') {
+        soundFx.playError();
+        setShakingCardId(card.id);
+        setTimeout(() => setShakingCardId(null), 350);
+        pushBanner(
+          'warning',
+          'No mRNA Base in Discard Pile Yet',
+          'Keep Proofread Enzyme in your hand — it will automatically shield you from the next incoming Mutation!',
+        );
+        return;
+      }
+
+      const updatedPlayers = players.map((p, idx) =>
+        idx === currentPlayerIndex
+          ? { ...p, hand: [...p.hand.filter((c) => c.id !== card.id), recovered] }
+          : p,
+      );
+
+      setPlayers(updatedPlayers);
+      setDiscardPile((prev) => [...prev.filter((c) => c.id !== recovered.id), card]);
+      setBotStepTick((t) => t + 1);
+      soundFx.playRepairShield();
+
+      const baseName = MRNA_CARD_STYLE[recovered.base].name;
+      pushLog(
+        activePlayer.name,
+        `Played Proofread Enzyme to recover mRNA ${recovered.base} (${baseName}) from Discard.`,
+        turnNumber,
+      );
+      pushBanner(
+        'success',
+        `Proofread Enzyme Recovered mRNA ${recovered.base}!`,
+        `Salvaged ${recovered.base} (${baseName}) from the Discard Pile back into ${activePlayer.isBot ? activePlayer.name + "'s" : 'your'} hand.`,
+      );
+    },
+    [onlineRoom, isHumanActing, activePlayer, turnPhase, discardPile, players, currentPlayerIndex, pushBanner, pushLog, turnNumber],
+  );
+
   const applyFrameshift = useCallback(
     (card: MutationCard, targetPlayerId: string) => {
       if (onlineRoom) {
@@ -873,6 +1256,38 @@ export default function App() {
 
       const partialCount = getUncompletedCodonCount(target);
       if (partialCount <= 0) return;
+
+      // Auto-block if target holds Proofread Enzyme
+      const shieldCard = findRepairShieldCard(target.hand);
+      if (shieldCard) {
+        const updatedPlayers = players.map((p) => {
+          if (p.id === activePlayer.id) {
+            return { ...p, hand: p.hand.filter((c) => c.id !== card.id) };
+          }
+          if (p.id === targetPlayerId) {
+            return { ...p, hand: p.hand.filter((c) => c.id !== shieldCard.id) };
+          }
+          return p;
+        });
+
+        setPlayers(updatedPlayers);
+        setDiscardPile((prev) => [...prev, card, shieldCard]);
+        setActiveMutationCard(null);
+        setBotStepTick((t) => t + 1);
+        soundFx.playRepairShield();
+
+        pushLog(
+          target.name,
+          `Proofread Enzyme automatically blocked ${activePlayer.name}'s Frameshift Mutation!`,
+          turnNumber,
+        );
+        pushBanner(
+          'success',
+          `Proofread Enzyme Blocked Frameshift!`,
+          `${target.name}'s Proofread Enzyme neutralized ${activePlayer.name}'s Frameshift before the reading frame shifted.`,
+        );
+        return;
+      }
 
       const removedCards = target.placedMrna.slice(-partialCount);
       const updatedPlayers = players.map((p) => {
@@ -924,6 +1339,38 @@ export default function App() {
       const target = players.find((p) => p.id === targetPlayerId);
       if (!target || target.hand.length === 0) return;
 
+      // Auto-block if target holds Proofread Enzyme
+      const shieldCard = findRepairShieldCard(target.hand);
+      if (shieldCard) {
+        const updatedPlayers = players.map((p) => {
+          if (p.id === activePlayer.id) {
+            return { ...p, hand: p.hand.filter((c) => c.id !== card.id) };
+          }
+          if (p.id === targetPlayerId) {
+            return { ...p, hand: p.hand.filter((c) => c.id !== shieldCard.id) };
+          }
+          return p;
+        });
+
+        setPlayers(updatedPlayers);
+        setDiscardPile((prev) => [...prev, card, shieldCard]);
+        setActiveMutationCard(null);
+        setBotStepTick((t) => t + 1);
+        soundFx.playRepairShield();
+
+        pushLog(
+          target.name,
+          `Proofread Enzyme automatically blocked ${activePlayer.name}'s Point Mutation swap!`,
+          turnNumber,
+        );
+        pushBanner(
+          'success',
+          `Proofread Enzyme Blocked Point Mutation!`,
+          `${target.name}'s Proofread Enzyme caught and canceled ${activePlayer.name}'s nucleotide swap.`,
+        );
+        return;
+      }
+
       const randomIdx = Math.floor(Math.random() * target.hand.length);
       const takenCard = target.hand[randomIdx];
       const remainingActiveHand = activePlayer.hand.filter((c) => c.id !== card.id);
@@ -953,7 +1400,7 @@ export default function App() {
       soundFx.playMutation();
 
       const receivedLabel =
-        takenCard.kind === 'BASE' ? `mRNA ${takenCard.base}` : 'a Mutation card';
+        takenCard.kind === 'BASE' ? `mRNA ${takenCard.base}` : 'an Action card';
 
       pushLog(
         activePlayer.name,
@@ -998,7 +1445,9 @@ export default function App() {
           ? `mRNA ${card.base}`
           : card.mutation === 'POINT_MUTATION'
             ? 'Point Mutation'
-            : 'Frameshift';
+            : card.mutation === 'FRAMESHIFT'
+              ? 'Frameshift'
+              : 'Proofread Enzyme';
       pushLog(activePlayer.name, `Discarded ${label} (hand limit 3).`, turnNumber);
       advanceToNextTurn(updatedPlayers);
     },
@@ -1053,6 +1502,7 @@ export default function App() {
     }
 
     if (!activePlayer || turnPhase !== 'READY_TO_SHOUT') return;
+    setLocalTurnDeadlineMs(null);
     soundFx.playProteinVictory();
     setWinnerId(activePlayer.id);
     setScreen('VICTORY');
@@ -1092,6 +1542,8 @@ export default function App() {
     if (effectiveTurnPhase === 'PLAY_PHASE') {
       if (card.kind === 'BASE') {
         playBaseCard(card);
+      } else if (card.mutation === 'REPAIR_ENZYME') {
+        applyRepairEnzyme(card);
       } else {
         setActiveMutationCard(card);
       }
@@ -1132,10 +1584,14 @@ export default function App() {
       }
 
       if (turnPhase === 'PLAY_PHASE') {
-        const decision = chooseBotPlayCard(activePlayer, players, basePlayedThisTurn);
+        const decision = chooseBotPlayCard(activePlayer, players, basePlayedThisTurn, discardPile);
         if (decision) {
           if (decision.type === 'BASE') {
             playBaseCard(decision.card);
+            return;
+          }
+          if (decision.type === 'REPAIR_ENZYME' && decision.card.kind === 'MUTATION') {
+            applyRepairEnzyme(decision.card);
             return;
           }
           if (decision.type === 'FRAMESHIFT' && decision.card.kind === 'MUTATION') {
@@ -1176,99 +1632,22 @@ export default function App() {
     botStepTick,
     players,
     basePlayedThisTurn,
+    discardPile,
     handleMulligan,
     handleDrawCard,
     handleSelectDecoderEntry,
     handleShoutProtein,
     playBaseCard,
+    applyRepairEnzyme,
     applyFrameshift,
     applyPointMutation,
     advanceToNextTurn,
     handleDiscardCard,
   ]);
 
-  // --- TITLE MENU ---
-  if (screen === 'TITLE_MENU') {
-    return (
-      <>
-        <TitleScreen
-          config={config}
-          onChangeConfig={setConfig}
-          onStartGame={() => startNewGame(config)}
-          onCreateOnlineRoom={handleCreateOnlineRoom}
-          onJoinOnlineRoom={handleJoinOnlineRoom}
-          initialJoinCode={INITIAL_INVITE_CODE}
-          onlineError={onlineError}
-          onlineBusy={onlineBusy}
-          musicMuted={musicMuted}
-          onToggleMusic={toggleMusic}
-          onOpenRules={() => setRulesOpen(true)}
-        />
-        <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
-      </>
-    );
-  }
-
-  // --- ONLINE WAITING ROOM LOBBY ---
-  if (screen === 'ONLINE_LOBBY' && onlineRoom) {
-    return (
-      <OnlineLobby
-        room={onlineRoom}
-        connectionStatus={connectionStatus}
-        errorMessage={onlineError}
-        musicMuted={musicMuted}
-        onToggleMusic={toggleMusic}
-        onUpdateSettings={handleUpdateOnlineSettings}
-        onAddBot={handleAddOnlineBot}
-        onRemoveBot={handleRemoveOnlineBot}
-        onStartMatch={handleStartOnlineMatch}
-        onLeaveRoom={handleLeaveOnlineRoom}
-      />
-    );
-  }
-
-  // --- PASS & PLAY PRIVACY HANDOFF ---
-  if (screen === 'HANDOFF' && activePlayer) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#0D2622] px-6 text-center text-[#FAF7F0]">
-        <div className="w-full max-w-md rounded-2xl border border-[#D8CBB0]/30 bg-[#12342E] p-8 shadow-2xl">
-          <p className="font-mono text-xs font-semibold text-[#F5D27A]">
-            Turn {effectiveTurnNumber} · Pass &amp; Play Privacy Curtain
-          </p>
-          <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-white">
-            Pass to {activePlayer.name}
-          </h1>
-          <p className="mt-2 text-sm text-[#CBE0D9]">
-            {activePlayer.strip.label} · {activePlayer.beads.length}/4 Amino Acid Beads ·{' '}
-            {activePlayer.placedMrna.length}/12 DNA bases transcribed
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              setScreen('PLAYING');
-              pushBanner(
-                'info',
-                `${activePlayer.name}'s Turn — Step 1: Draw 1 Card`,
-                'Draw 1 card from the center deck or choose Mulligan to swap your stuck hand.',
-              );
-            }}
-            className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#EAB308] px-5 py-3 text-sm font-bold text-[#1E1A08] hover:bg-[#FACC15] transition-colors cursor-pointer"
-          >
-            <Eye className="h-4 w-4" aria-hidden="true" />
-            Reveal {activePlayer.name}&apos;s Hand
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   const winner = effectiveWinnerId
     ? effectivePlayers.find((p) => p.id === effectiveWinnerId) ?? null
     : null;
-
-  const isForegroundActing = Boolean(
-    isHumanActing && foregroundPlayer && activePlayer && foregroundPlayer.id === activePlayer.id,
-  );
 
   const isOnlineHost = Boolean(
     onlineRoom && onlineRoom.selfPlayerId === onlineRoom.hostPlayerId,
@@ -1288,462 +1667,702 @@ export default function App() {
               ? 'Step 3 of 3 · Discard 1 Card'
               : 'Step 2 of 3 · Play Matching mRNA Cards';
 
+  const expectedDnaForGuide = foregroundPlayer ? getExpectedDnaBase(foregroundPlayer) : null;
+
   return (
-    <div className="relative min-h-screen bg-[#0D2622] text-[#F7F4EC]">
-      {/* Subtle woven tabletop felt texture layer */}
-      {!feltFailed && (
-        <div className="pointer-events-none fixed inset-0 z-0 opacity-40" aria-hidden="true">
-          <img
-            src={ASSETS.feltTexture}
-            alt=""
-            referrerPolicy="no-referrer"
-            onError={() => setFeltFailed(true)}
-            className="h-full w-full object-cover"
+    <div
+      data-theme={theme}
+      className="relative min-h-screen bg-[var(--rr-bg)] text-[var(--rr-text)] transition-colors duration-200"
+    >
+      <ThemeBackdrop
+        theme={theme}
+        feltFailed={feltFailed}
+        onFeltError={() => setFeltFailed(true)}
+      />
+
+      <div className="relative z-10 min-h-screen flex flex-col">
+        {/* --- TITLE MENU --- */}
+        {screen === 'TITLE_MENU' && (
+          <TitleScreen
+            config={config}
+            onChangeConfig={setConfig}
+            onStartGame={() => startNewGame(config)}
+            onCreateOnlineRoom={handleCreateOnlineRoom}
+            onJoinOnlineRoom={handleJoinOnlineRoom}
+            initialJoinCode={INITIAL_INVITE_CODE}
+            onlineError={onlineError}
+            onlineBusy={onlineBusy}
+            theme={theme}
+            onChangeTheme={handleChangeTheme}
+            musicMuted={musicMuted}
+            onToggleMusic={toggleMusic}
+            onOpenRules={() => setRulesOpen(true)}
+            onOpenPrintableKit={() => setPrintableKitOpen(true)}
+            onOpenDownloadPackage={() => setDownloadModalOpen(true)}
           />
-        </div>
-      )}
+        )}
 
-      {/* Main Content Wrapper */}
-      <div className="relative z-10 flex min-h-screen flex-col">
-        {/* Clean 3-Zone Top Bar */}
-        <header className="border-b border-white/12 bg-[#0A1F1C]/85 backdrop-blur-xs">
-          <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-6 px-4 py-3 sm:px-6">
-            <button
-              type="button"
-              onClick={() => {
-                if (isOnlineSession) {
-                  handleLeaveOnlineRoom();
-                } else {
-                  setScreen('TITLE_MENU');
-                }
-              }}
-              className="font-display text-lg font-extrabold tracking-tight text-[#FAF6EC] hover:text-[#F5D27A] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Ribosome Race
-            </button>
+        {/* --- ONLINE WAITING ROOM LOBBY --- */}
+        {screen === 'ONLINE_LOBBY' && onlineRoom && (
+          <OnlineLobby
+            room={onlineRoom}
+            connectionStatus={connectionStatus}
+            errorMessage={onlineError}
+            theme={theme}
+            onChangeTheme={handleChangeTheme}
+            musicMuted={musicMuted}
+            onToggleMusic={toggleMusic}
+            onUpdateSettings={handleUpdateOnlineSettings}
+            onAddBot={handleAddOnlineBot}
+            onRemoveBot={handleRemoveOnlineBot}
+            onStartMatch={handleStartOnlineMatch}
+            onLeaveRoom={handleLeaveOnlineRoom}
+          />
+        )}
 
-            <nav className="flex items-center gap-4 sm:gap-6 text-xs sm:text-sm font-medium text-[#CBE0D9]">
-              <span className="hidden md:inline font-mono text-xs text-[#E5E0D4] whitespace-nowrap tabular-nums">
-                Turn {effectiveTurnNumber} · {stepLabel}
-              </span>
-
-              {onlineRoom ? (
-                <button
-                  type="button"
-                  onClick={() => void handleCopyRoomCode()}
-                  className="inline-flex items-center gap-1.5 font-mono text-xs text-[#F5D27A] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  {roomCodeCopied ? (
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  {roomCodeCopied ? 'Link Copied' : `Room ${onlineRoom.roomCode}`}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfig((c) => ({ ...c, guidedHints: !c.guidedHints }))}
-                  className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
-                  Hints: {config.guidedHints ? 'On' : 'Off'}
-                </button>
-              )}
-
+        {/* --- PASS & PLAY PRIVACY HANDOFF --- */}
+        {screen === 'HANDOFF' && activePlayer && (
+          <div className="flex min-h-screen flex-col items-center justify-center px-6 text-center">
+            <div className="w-full max-w-md rounded-2xl border border-[var(--rr-border)] bg-[var(--rr-surface)] p-8 shadow-2xl">
+              <p className="font-mono text-xs font-semibold text-[var(--rr-accent)]">
+                Turn {effectiveTurnNumber} · Pass &amp; Play Privacy Curtain
+              </p>
+              <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight text-[var(--rr-text)]">
+                Pass to {activePlayer.name}
+              </h1>
+              <p className="mt-2 text-sm text-[var(--rr-text-muted)] tabular-nums">
+                {activePlayer.strip.label} · {activePlayer.beads.length}/
+                {activePlayer.strip.codons.length} Amino Acid Beads ·{' '}
+                {activePlayer.placedMrna.length}/{activePlayer.strip.dnaBases.length} DNA bases
+                transcribed
+              </p>
               <button
                 type="button"
-                onClick={toggleMusic}
-                aria-label={musicMuted ? 'Turn on background music' : 'Turn off background music'}
-                className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                onClick={() => {
+                  setScreen('PLAYING');
+                  if (config.turnTimerSeconds > 0) {
+                    setLocalTurnDeadlineMs(Date.now() + config.turnTimerSeconds * 1000);
+                  }
+                  pushBanner(
+                    'info',
+                    `${activePlayer.name}'s Turn — Step 1: Draw 1 Card`,
+                    'Draw 1 card from the center deck or choose Mulligan to swap your stuck hand.',
+                  );
+                }}
+                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--rr-accent)] px-5 py-3 text-sm font-bold text-[var(--rr-accent-text)] hover:bg-[var(--rr-accent-hover)] transition-colors cursor-pointer"
               >
-                <Music className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Music: {musicMuted ? 'Off' : 'On'}</span>
+                <Eye className="h-4 w-4" aria-hidden="true" />
+                Reveal {activePlayer.name}&apos;s Hand
               </button>
-
-              <button
-                type="button"
-                onClick={toggleSound}
-                aria-label={soundMuted ? 'Unmute sound effects' : 'Mute sound effects'}
-                className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {soundMuted ? (
-                  <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : (
-                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                <span className="hidden sm:inline">{soundMuted ? 'SFX: Off' : 'SFX: On'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setRulesOpen(true)}
-                className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                Rules
-              </button>
-            </nav>
-
-            <div className="shrink-0">
-              {isOnlineSession ? (
-                <button
-                  type="button"
-                  onClick={handleLeaveOnlineRoom}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/8 px-3.5 py-1.5 text-xs font-semibold text-[#FAF7F0] hover:bg-white/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  Leave Room
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => startNewGame(config)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/8 px-3.5 py-1.5 text-xs font-semibold text-[#FAF7F0] hover:bg-white/15 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  New Game
-                </button>
-              )}
             </div>
           </div>
-        </header>
+        )}
 
-        {/* Tabletop Arena Grid */}
-        <main className="mx-auto grid w-full max-w-[1400px] flex-1 grid-cols-1 gap-5 px-4 py-4 sm:px-6 lg:grid-cols-12">
-          {/* LEFT / MAIN PLAY COLUMN (8 cols on desktop) */}
-          <div className="flex flex-col gap-4 lg:col-span-8">
-            {/* Opponents seated across top of table */}
-            <OpponentTray
-              opponents={opponents}
-              activePlayerId={activePlayer?.id ?? ''}
-            />
+        {/* --- PLAYING / VICTORY TABLETOP ARENA --- */}
+        {(screen === 'PLAYING' || screen === 'VICTORY') && (
+          <>
+            {/* Clean 3-Zone Top Bar */}
+            <header className="no-print border-b border-[var(--rr-border)] bg-[var(--rr-header-bg)] backdrop-blur-xs">
+              <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isOnlineSession) {
+                      handleLeaveOnlineRoom();
+                    } else {
+                      setScreen('TITLE_MENU');
+                    }
+                  }}
+                  className="font-display text-lg font-extrabold tracking-tight text-[var(--rr-text)] hover:text-[var(--rr-accent)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Ribosome Race
+                </button>
 
-            {/* Center Table Zone: Draw Deck + Discard Pile + Live Tabletop Feedback */}
-            <section
-              aria-label="Center Deck and Turn Status"
-              className="grid grid-cols-1 items-center gap-4 rounded-2xl border border-white/12 bg-[#0D2824]/85 p-4 sm:grid-cols-12"
-            >
-              {/* Draw Pile + Discard Pile */}
-              <div className="flex items-center justify-center gap-5 sm:col-span-5 sm:justify-start">
-                {/* Draw Pile Button */}
-                <div className="flex flex-col items-center">
-                  <button
-                    type="button"
-                    data-sfx="custom"
-                    disabled={!isForegroundActing || effectiveTurnPhase !== 'START_TURN'}
-                    onClick={handleDrawCard}
-                    aria-label={`Draw 1 mRNA card (${effectiveDrawCount} cards remaining)`}
-                    className={`group relative rounded-xl transition-transform duration-150 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#F5D27A] ${
-                      isForegroundActing && effectiveTurnPhase === 'START_TURN'
-                        ? 'cursor-pointer hover:-translate-y-1.5 ring-3 ring-[#EAB308] shadow-[0_10px_24px_rgba(234,179,8,0.28)]'
-                        : 'cursor-default opacity-90'
-                    }`}
-                  >
-                    {effectiveDrawCount > 2 && (
-                      <div
-                        aria-hidden="true"
-                        className="absolute -right-1 -bottom-1 h-full w-full rounded-xl border border-[#C8A962]/30 bg-[#082425]"
-                      />
-                    )}
-                    <div className="relative">
-                      <MrnaCardBack size="md" />
-                      {isForegroundActing && effectiveTurnPhase === 'START_TURN' && (
-                        <div className="absolute inset-x-1.5 bottom-2 rounded-md bg-[#EAB308] px-1.5 py-1 text-center font-sans text-[11px] font-extrabold text-[#1E1A08] shadow">
-                          Draw 1
-                        </div>
-                      )}
-                    </div>
-                  </button>
-                  <span className="mt-1.5 font-mono text-[11px] font-semibold text-[#C9DDD7] tabular-nums">
-                    Draw Deck · {effectiveDrawCount}
+                <nav className="flex items-center gap-3 sm:gap-5 text-xs sm:text-sm font-medium text-[var(--rr-text-muted)]">
+                  <span className="hidden xl:inline font-mono text-xs text-[var(--rr-text)] whitespace-nowrap tabular-nums">
+                    Turn {effectiveTurnNumber} · {stepLabel}
                   </span>
-                </div>
 
-                {/* Face-up Discard Pile */}
-                <div className="flex flex-col items-center">
-                  {effectiveTopDiscard ? (
-                    <MrnaCard card={effectiveTopDiscard} size="md" disabled />
-                  ) : (
-                    <div className="flex h-36 w-24 flex-col items-center justify-center rounded-xl border-2 border-dashed border-white/20 bg-white/5 text-center px-2">
-                      <span className="font-mono text-[11px] font-semibold text-[#9CB5AE]">
-                        Discard
-                      </span>
-                      <span className="mt-1 text-[10px] text-[#7E9891]">Empty</span>
-                    </div>
-                  )}
-                  <span className="mt-1.5 font-mono text-[11px] font-semibold text-[#C9DDD7] tabular-nums">
-                    Discard · {effectiveDiscardCount}
-                  </span>
-                </div>
-              </div>
-
-              {/* Dynamic Turn Guidance & Feedback Banner */}
-              <div className="flex flex-col justify-between gap-3 sm:col-span-7">
-                {effectiveFeedback && (
-                  <div
-                    role="status"
-                    aria-live="polite"
-                    className={`rounded-xl border px-4 py-3 ${
-                      effectiveFeedback.tone === 'success'
-                        ? 'border-[#4ADE80]/35 bg-[#123A2F] text-[#ECFDF5]'
-                        : effectiveFeedback.tone === 'warning'
-                          ? 'border-[#F59E0B]/45 bg-[#3A2711] text-[#FEF3C7]'
-                          : effectiveFeedback.tone === 'mutation'
-                            ? 'border-[#C084FC]/45 bg-[#2B173D] text-[#FAF5FF]'
-                            : 'border-white/15 bg-[#13362F] text-[#F5F2EA]'
-                    }`}
-                  >
-                    <div className="font-display text-sm font-bold leading-snug">
-                      {effectiveFeedback.title}
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed opacity-90">
-                      {effectiveFeedback.detail}
-                    </p>
-                  </div>
-                )}
-
-                {/* Contextual Turn Action Controls */}
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {isForegroundActing && effectiveTurnPhase === 'START_TURN' && (
-                    <>
-                      <button
-                        type="button"
-                        data-sfx="custom"
-                        onClick={handleDrawCard}
-                        className="inline-flex items-center gap-2 rounded-xl bg-[#EAB308] px-4 py-2.5 text-xs sm:text-sm font-bold text-[#1E1A08] hover:bg-[#FACC15] transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        Draw 1 Card
-                      </button>
-                      <button
-                        type="button"
-                        data-sfx="custom"
-                        disabled={!foregroundPlayer || foregroundPlayer.hand.length === 0}
-                        onClick={handleMulligan}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/8 px-3.5 py-2.5 text-xs font-semibold text-[#F5F2EA] hover:bg-white/15 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                        Mulligan (Swap Hand)
-                      </button>
-                    </>
-                  )}
-
-                  {isForegroundActing &&
-                    effectiveTurnPhase === 'PLAY_PHASE' &&
-                    foregroundPlayer && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={handleEndTurnClick}
-                          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                            foregroundPlayer.hand.length > 3
-                              ? 'bg-[#D97706] text-white hover:bg-[#B45309]'
-                              : 'bg-[#16A34A] text-white hover:bg-[#15803D]'
-                          }`}
-                        >
-                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                          {foregroundPlayer.hand.length > 3
-                            ? 'Discard 1 Card to End Turn'
-                            : 'End Turn'}
-                        </button>
-                        <span className="font-mono text-xs text-[#B6CCC5] tabular-nums">
-                          Played {effectiveBasePlayedThisTurn}/3 bases · Hand{' '}
-                          {foregroundPlayer.hand.length}/3 max
-                        </span>
-                      </>
-                    )}
-
-                  {isForegroundActing && effectiveTurnPhase === 'DISCARD_PHASE' && (
-                    <>
-                      <span className="text-xs font-semibold text-[#FDE68A]">
-                        Click any card in your hand below to discard it.
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (onlineRoom) {
-                            setOnlineDiscardPicking(false);
-                          } else {
-                            setTurnPhase('PLAY_PHASE');
-                          }
-                          pushBanner(
-                            'info',
-                            'Returned to Play Step',
-                            'Play a matching mRNA card, use a Mutation, or discard 1 card to finish your turn.',
-                          );
-                        }}
-                        className="rounded-lg border border-white/20 bg-white/8 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15 whitespace-nowrap cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    </>
-                  )}
-
-                  {isForegroundActing && effectiveTurnPhase === 'READY_TO_SHOUT' && (
+                  {onlineRoom ? (
                     <button
                       type="button"
-                      data-sfx="custom"
-                      onClick={handleShoutProtein}
-                      className="inline-flex items-center gap-2 rounded-xl bg-[#EAB308] px-6 py-3 text-base font-extrabold text-[#1E1A08] shadow-lg hover:bg-[#FACC15] transition-transform hover:scale-[1.02] whitespace-nowrap cursor-pointer"
+                      onClick={() => void handleCopyRoomCode()}
+                      className="inline-flex items-center gap-1.5 font-mono text-xs text-[var(--rr-accent)] hover:brightness-110 transition whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      <Sparkles className="h-4 w-4" aria-hidden="true" />
-                      SHOUT &ldquo;PROTEIN!&rdquo;
+                      {roomCodeCopied ? (
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {roomCodeCopied ? 'Link Copied' : `Room ${onlineRoom.roomCode}`}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfig((c) => ({ ...c, guidedHints: !c.guidedHints }))}
+                      className="inline-flex items-center gap-1 hover:text-[var(--rr-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="hidden md:inline">
+                        Hints: {config.guidedHints ? 'On' : 'Off'}
+                      </span>
                     </button>
                   )}
 
-                  {!isForegroundActing && activePlayer && (
-                    <span className="font-mono text-xs text-[#D7E6E0]">
-                      Waiting for {activePlayer.name}…
-                    </span>
+                  <button
+                    type="button"
+                    onClick={() => setWalkthroughOpen((v) => !v)}
+                    title="Toggle Turn Quick Guide"
+                    className="inline-flex items-center gap-1 hover:text-[var(--rr-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden lg:inline">Guide</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={toggleMusic}
+                    aria-label={musicMuted ? 'Turn on background music' : 'Turn off background music'}
+                    className="inline-flex items-center gap-1 hover:text-[var(--rr-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Music className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">{musicMuted ? 'Off' : 'On'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={toggleSound}
+                    aria-label={soundMuted ? 'Unmute sound effects' : 'Mute sound effects'}
+                    className="inline-flex items-center gap-1 hover:text-[var(--rr-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {soundMuted ? (
+                      <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span className="hidden md:inline">{soundMuted ? 'SFX Off' : 'SFX On'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setRulesOpen(true)}
+                    className="inline-flex items-center gap-1 hover:text-[var(--rr-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">Rules</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPrintableKitOpen(true)}
+                    title="Printable Classroom Kit & Q&A"
+                    className="hidden sm:inline-flex items-center gap-1 hover:text-[var(--rr-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden lg:inline">Kit</span>
+                  </button>
+                </nav>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <ThemeSwitcher theme={theme} onChange={handleChangeTheme} compact />
+                  {isOnlineSession ? (
+                    <button
+                      type="button"
+                      onClick={handleLeaveOnlineRoom}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--rr-border)] bg-[var(--rr-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--rr-text)] hover:brightness-110 transition whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="hidden sm:inline">Leave</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => startNewGame(config)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--rr-border)] bg-[var(--rr-surface)] px-3 py-1.5 text-xs font-semibold text-[var(--rr-text)] hover:brightness-110 transition whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="hidden sm:inline">New Game</span>
+                    </button>
                   )}
                 </div>
               </div>
-            </section>
+            </header>
 
-            {/* Foreground Player's DNA Template Strip */}
-            {foregroundPlayer && (
-              <DnaStripBoard
-                player={foregroundPlayer}
-                isActiveTurn={isForegroundActing}
-                guidedHints={effectiveGuidedHints}
-                canPlaceCardNow={effectiveTurnPhase === 'PLAY_PHASE'}
-                onPromptDecode={() => {
-                  pushBanner(
-                    'info',
-                    'Translate on the Mini Decoder Menu',
-                    'Click the Amino Acid row on the right that matches your completed 3-letter mRNA codon.',
-                  );
-                }}
-              />
-            )}
+            {/* Floating Non-Blocking "Your Turn!" Flash Banner & Online Reaction Toast */}
+            <div className="pointer-events-none fixed top-20 inset-x-0 z-40 flex flex-col items-center gap-2 px-4 no-print">
+              <AnimatePresence>
+                {turnBannerText && (
+                  <motion.div
+                    key="your-turn-banner"
+                    initial={{ opacity: 0, y: -14, scale: 0.94 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -10, scale: 0.96 }}
+                    transition={{ duration: 0.22 }}
+                    className="rounded-xl bg-[var(--rr-accent)] text-[var(--rr-accent-text)] px-5 py-2 shadow-2xl font-display text-sm font-extrabold tracking-tight"
+                  >
+                    {turnBannerText}
+                  </motion.div>
+                )}
 
-            {/* Foreground Player's Polypeptide Bead String + Hand */}
-            {foregroundPlayer && (
-              <section
-                aria-label={`${foregroundPlayer.name} Polypeptide String and Hand`}
-                className="rounded-2xl border border-white/14 bg-[#0B221E]/95 p-4 sm:p-5 shadow-[0_14px_30px_rgba(0,0,0,0.35)]"
-              >
-                {/* Header: Player Name + Polypeptide String */}
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
-                  <div>
-                    <div className="flex items-baseline gap-2.5">
-                      <h2 className="font-display text-lg font-bold text-[#FAF7F0]">
-                        {foregroundPlayer.name}
-                      </h2>
-                      <span className="font-mono text-xs font-semibold text-[#F5D27A]">
-                        {isForegroundActing ? 'Your Turn' : 'Waiting'}
+                {activeReactionToast && (
+                  <motion.div
+                    key={`reaction-${activeReactionToast.id}`}
+                    initial={{ opacity: 0, y: -10, scale: 0.94 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.96 }}
+                    transition={{ duration: 0.2 }}
+                    className="rounded-xl border border-[var(--rr-board-border)] bg-[var(--rr-board-bg)] text-[var(--rr-board-text)] px-4 py-2 shadow-xl text-xs font-semibold flex items-center gap-2"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+                    <span className="font-bold">{activeReactionToast.playerName}:</span>
+                    <span>&ldquo;{activeReactionToast.text}&rdquo;</span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* Tabletop Arena Grid */}
+            <main className="no-print mx-auto grid w-full max-w-[1400px] flex-1 grid-cols-1 gap-5 px-4 py-4 sm:px-6 lg:grid-cols-12">
+              {/* LEFT / MAIN PLAY COLUMN (8 cols on desktop) */}
+              <div className="flex flex-col gap-4 lg:col-span-8">
+                {/* 1-Minute Interactive First-Turn Walkthrough */}
+                <AnimatePresence>
+                  {walkthroughOpen && isForegroundActing && foregroundPlayer && screen === 'PLAYING' && (
+                    <GuidedWalkthrough
+                      turnPhase={effectiveTurnPhase}
+                      expectedDna={expectedDnaForGuide}
+                      pendingCodonBases={pendingCodonBases}
+                      handCount={foregroundPlayer.hand.length}
+                      basePlayedThisTurn={effectiveBasePlayedThisTurn}
+                      onDismiss={() => setWalkthroughOpen(false)}
+                    />
+                  )}
+                </AnimatePresence>
+
+                {/* Opponents seated across top of table */}
+                <OpponentTray
+                  opponents={opponents}
+                  activePlayerId={activePlayer?.id ?? ''}
+                />
+
+                {/* Center Table Zone: Draw Deck + Discard Pile + Live Tabletop Feedback */}
+                <section
+                  aria-label="Center Deck and Turn Status"
+                  className="grid grid-cols-1 items-center gap-4 rounded-2xl border border-[var(--rr-border)] bg-[var(--rr-surface)] p-4 sm:grid-cols-12"
+                >
+                  {/* Draw Pile + Discard Pile */}
+                  <div className="flex items-center justify-center gap-5 sm:col-span-5 sm:justify-start">
+                    {/* Draw Pile Button */}
+                    <div className="flex flex-col items-center">
+                      <button
+                        type="button"
+                        data-sfx="custom"
+                        disabled={!isForegroundActing || effectiveTurnPhase !== 'START_TURN'}
+                        onClick={handleDrawCard}
+                        aria-label={`Draw 1 mRNA card (${effectiveDrawCount} cards remaining)`}
+                        className={`group relative rounded-xl transition-transform duration-150 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--rr-accent)] ${
+                          isForegroundActing && effectiveTurnPhase === 'START_TURN'
+                            ? 'cursor-pointer hover:-translate-y-1.5 ring-3 ring-[var(--rr-accent)] shadow-[0_10px_24px_rgba(0,0,0,0.28)]'
+                            : 'cursor-default opacity-90'
+                        }`}
+                      >
+                        {effectiveDrawCount > 2 && (
+                          <div
+                            aria-hidden="true"
+                            className="absolute -right-1 -bottom-1 h-full w-full rounded-xl border border-[#C8A962]/30 bg-[#082425]"
+                          />
+                        )}
+                        <div className="relative">
+                          <MrnaCardBack size="md" />
+                          {isForegroundActing && effectiveTurnPhase === 'START_TURN' && (
+                            <div className="absolute inset-x-1.5 bottom-2 rounded-md bg-[var(--rr-accent)] px-1.5 py-1 text-center font-sans text-[11px] font-extrabold text-[var(--rr-accent-text)] shadow">
+                              Draw 1
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                      <span className="mt-1.5 font-mono text-[11px] font-semibold text-[var(--rr-text-muted)] tabular-nums">
+                        Draw Deck · {effectiveDrawCount}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-[#B7CEC7]">
-                      Polypeptide Chain · {foregroundPlayer.beads.length}/4 Amino Acid Beads ·{' '}
-                      {foregroundPlayer.hand.length} card
-                      {foregroundPlayer.hand.length === 1 ? '' : 's'} in hand
-                    </p>
+
+                    {/* Face-up Discard Pile with smooth transition */}
+                    <div className="flex flex-col items-center">
+                      <AnimatePresence mode="wait">
+                        {effectiveTopDiscard ? (
+                          <motion.div
+                            key={effectiveTopDiscard.id}
+                            initial={{ opacity: 0, scale: 0.88, y: -8 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.9 }}
+                            transition={{ duration: 0.18 }}
+                          >
+                            <MrnaCard card={effectiveTopDiscard} size="md" disabled />
+                          </motion.div>
+                        ) : (
+                          <div
+                            key="empty-discard"
+                            className="flex h-36 w-24 flex-col items-center justify-center rounded-xl border-2 border-dashed border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] text-center px-2"
+                          >
+                            <span className="font-mono text-[11px] font-semibold text-[var(--rr-text-muted)]">
+                              Discard
+                            </span>
+                            <span className="mt-1 text-[10px] text-[var(--rr-text-muted)] opacity-75">
+                              Empty
+                            </span>
+                          </div>
+                        )}
+                      </AnimatePresence>
+                      <span className="mt-1.5 font-mono text-[11px] font-semibold text-[var(--rr-text-muted)] tabular-nums">
+                        Discard · {effectiveDiscardCount}
+                      </span>
+                    </div>
                   </div>
 
-                  <PolypeptideString
-                    beads={foregroundPlayer.beads}
-                    highlightNextSlot={isForegroundActing && effectiveTurnPhase === 'DECODE_CODON'}
-                  />
-                </div>
+                  {/* Dynamic Turn Guidance & Feedback Banner */}
+                  <div className="flex flex-col justify-between gap-3 sm:col-span-7">
+                    {effectiveFeedback && (
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        className={`rounded-xl border px-4 py-3 ${
+                          effectiveFeedback.tone === 'success'
+                            ? 'border-[#16A34A]/45 bg-[#123A2F] text-[#ECFDF5]'
+                            : effectiveFeedback.tone === 'warning'
+                              ? 'border-[#F59E0B]/55 bg-[#3A2711] text-[#FEF3C7]'
+                              : effectiveFeedback.tone === 'mutation'
+                                ? 'border-[#C084FC]/50 bg-[#2B173D] text-[#FAF5FF]'
+                                : 'border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] text-[var(--rr-text)]'
+                        }`}
+                      >
+                        <div className="font-display text-sm font-bold leading-snug">
+                          {effectiveFeedback.title}
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed opacity-90">
+                          {effectiveFeedback.detail}
+                        </p>
+                      </div>
+                    )}
 
-                {/* Player Hand */}
-                <div className="mt-4">
-                  <div className="mb-2.5 flex items-baseline justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#D2E2DC]">
-                      Your mRNA Hand
+                    {/* Contextual Turn Action Controls + Countdown Timer */}
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {remainingTimerSeconds !== null && (
+                        <span
+                          className={`inline-flex items-center gap-1 font-mono text-xs font-bold tabular-nums ${
+                            remainingTimerSeconds <= 10
+                              ? 'text-rose-500'
+                              : 'text-[var(--rr-accent)]'
+                          }`}
+                        >
+                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                          00:{String(remainingTimerSeconds).padStart(2, '0')}
+                        </span>
+                      )}
+
+                      {isForegroundActing && effectiveTurnPhase === 'START_TURN' && (
+                        <>
+                          <button
+                            type="button"
+                            data-sfx="custom"
+                            onClick={handleDrawCard}
+                            className="inline-flex items-center gap-2 rounded-xl bg-[var(--rr-accent)] px-4 py-2.5 text-xs sm:text-sm font-bold text-[var(--rr-accent-text)] hover:bg-[var(--rr-accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            Draw 1 Card
+                          </button>
+                          <button
+                            type="button"
+                            data-sfx="custom"
+                            disabled={!foregroundPlayer || foregroundPlayer.hand.length === 0}
+                            onClick={handleMulligan}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] px-3.5 py-2.5 text-xs font-semibold text-[var(--rr-text)] hover:brightness-110 disabled:opacity-40 transition whitespace-nowrap cursor-pointer"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                            Mulligan (Swap Hand)
+                          </button>
+                        </>
+                      )}
+
                       {isForegroundActing &&
                         effectiveTurnPhase === 'PLAY_PHASE' &&
-                        ' — Click a matching card to transcribe'}
-                      {isForegroundActing &&
-                        effectiveTurnPhase === 'DISCARD_PHASE' &&
-                        ' — Click 1 card to discard'}
-                    </span>
-                    <span className="font-mono text-[11px] text-[#9EB6AF] tabular-nums">
-                      Max 3 cards at end of turn
+                        foregroundPlayer && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={handleEndTurnClick}
+                              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                                foregroundPlayer.hand.length > 3
+                                  ? 'bg-[#D97706] text-white hover:bg-[#B45309]'
+                                  : 'bg-[#16A34A] text-white hover:bg-[#15803D]'
+                              }`}
+                            >
+                              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                              {foregroundPlayer.hand.length > 3
+                                ? 'Discard 1 Card to End Turn'
+                                : 'End Turn'}
+                            </button>
+                            <span className="font-mono text-xs text-[var(--rr-text-muted)] tabular-nums">
+                              Played {effectiveBasePlayedThisTurn}/3 bases · Hand{' '}
+                              {foregroundPlayer.hand.length}/3 max
+                            </span>
+                          </>
+                        )}
+
+                      {isForegroundActing && effectiveTurnPhase === 'DISCARD_PHASE' && (
+                        <>
+                          <span className="text-xs font-semibold text-[var(--rr-accent)]">
+                            Click any card in your hand below to discard it.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (onlineRoom) {
+                                setOnlineDiscardPicking(false);
+                              } else {
+                                setTurnPhase('PLAY_PHASE');
+                              }
+                              pushBanner(
+                                'info',
+                                'Returned to Play Step',
+                                'Play a matching mRNA card, use an Action card, or discard 1 card to finish your turn.',
+                              );
+                            }}
+                            className="rounded-lg border border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--rr-text)] hover:brightness-110 whitespace-nowrap cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      )}
+
+                      {isForegroundActing && effectiveTurnPhase === 'READY_TO_SHOUT' && (
+                        <button
+                          type="button"
+                          data-sfx="custom"
+                          onClick={handleShoutProtein}
+                          className="inline-flex items-center gap-2 rounded-xl bg-[var(--rr-accent)] px-6 py-3 text-base font-extrabold text-[var(--rr-accent-text)] shadow-lg hover:bg-[var(--rr-accent-hover)] transition-transform hover:scale-[1.02] whitespace-nowrap cursor-pointer"
+                        >
+                          <Sparkles className="h-4 w-4" aria-hidden="true" />
+                          SHOUT &ldquo;PROTEIN!&rdquo;
+                        </button>
+                      )}
+
+                      {!isForegroundActing && activePlayer && (
+                        <span className="font-mono text-xs text-[var(--rr-text-muted)]">
+                          Waiting for {activePlayer.name}…
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </section>
+
+                {/* Foreground Player's DNA Template Strip */}
+                {foregroundPlayer && (
+                  <DnaStripBoard
+                    player={foregroundPlayer}
+                    isActiveTurn={isForegroundActing}
+                    guidedHints={effectiveGuidedHints}
+                    canPlaceCardNow={effectiveTurnPhase === 'PLAY_PHASE'}
+                    onPromptDecode={() => {
+                      pushBanner(
+                        'info',
+                        'Translate on the Mini Decoder Menu',
+                        'Click the Amino Acid row on the right that matches your completed 3-letter mRNA codon.',
+                      );
+                    }}
+                  />
+                )}
+
+                {/* Foreground Player's Polypeptide Bead String + Animated Hand */}
+                {foregroundPlayer && (
+                  <section
+                    aria-label={`${foregroundPlayer.name} Polypeptide String and Hand`}
+                    className="rounded-2xl border border-[var(--rr-border)] bg-[var(--rr-surface)] p-4 sm:p-5 shadow-[0_14px_30px_rgba(0,0,0,0.22)]"
+                  >
+                    {/* Header: Player Name + Polypeptide String */}
+                    <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--rr-border)] pb-4">
+                      <div>
+                        <div className="flex items-baseline gap-2.5">
+                          <h2 className="font-display text-lg font-bold text-[var(--rr-text)]">
+                            {foregroundPlayer.name}
+                          </h2>
+                          <span className="font-mono text-xs font-semibold text-[var(--rr-accent)]">
+                            {isForegroundActing ? 'Your Turn' : 'Waiting'}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-[var(--rr-text-muted)] tabular-nums">
+                          Polypeptide Chain · {foregroundPlayer.beads.length}/
+                          {foregroundPlayer.strip.codons.length} Amino Acid Beads ·{' '}
+                          {foregroundPlayer.hand.length} card
+                          {foregroundPlayer.hand.length === 1 ? '' : 's'} in hand
+                        </p>
+                      </div>
+
+                      <PolypeptideString
+                        beads={foregroundPlayer.beads}
+                        totalSlots={foregroundPlayer.strip.codons.length}
+                        highlightNextSlot={
+                          isForegroundActing && effectiveTurnPhase === 'DECODE_CODON'
+                        }
+                      />
+                    </div>
+
+                    {/* Player Hand with Motion enter/exit */}
+                    <div className="mt-4">
+                      <div className="mb-2.5 flex items-baseline justify-between gap-2">
+                        <span className="text-xs font-semibold text-[var(--rr-text)]">
+                          Your mRNA Hand
+                          {isForegroundActing &&
+                            effectiveTurnPhase === 'PLAY_PHASE' &&
+                            ' — Click a matching card to transcribe'}
+                          {isForegroundActing &&
+                            effectiveTurnPhase === 'DISCARD_PHASE' &&
+                            ' — Click 1 card to discard'}
+                        </span>
+                        <span className="font-mono text-[11px] text-[var(--rr-text-muted)] tabular-nums">
+                          Max 3 cards at end of turn
+                        </span>
+                      </div>
+
+                      {foregroundPlayer.hand.length === 0 ? (
+                        <div className="flex h-36 items-center justify-center rounded-xl border border-dashed border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] text-xs text-[var(--rr-text-muted)]">
+                          Hand empty — click End Turn to continue; draw a card on your next turn.
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-end justify-center gap-3 sm:gap-4 pt-2 pb-1">
+                          <AnimatePresence mode="popLayout">
+                            {foregroundPlayer.hand.map((card) => {
+                              const isHighlighted =
+                                effectiveGuidedHints && matchingCardIds.has(card.id);
+                              const isDiscard =
+                                isForegroundActing && effectiveTurnPhase === 'DISCARD_PHASE';
+                              const isClickable =
+                                isForegroundActing &&
+                                (effectiveTurnPhase === 'PLAY_PHASE' ||
+                                  effectiveTurnPhase === 'DISCARD_PHASE' ||
+                                  effectiveTurnPhase === 'START_TURN' ||
+                                  effectiveTurnPhase === 'DECODE_CODON');
+
+                              return (
+                                <motion.div
+                                  key={card.id}
+                                  layout
+                                  initial={{ opacity: 0, y: 24, scale: 0.88 }}
+                                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                                  exit={{ opacity: 0, y: -22, scale: 0.84 }}
+                                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                                >
+                                  <MrnaCard
+                                    card={card}
+                                    onClick={isClickable ? () => handleCardClick(card) : undefined}
+                                    disabled={!isForegroundActing}
+                                    highlightMatch={isHighlighted}
+                                    isDiscardMode={isDiscard}
+                                    isShaking={shakingCardId === card.id}
+                                    showPairHint={effectiveGuidedHints}
+                                  />
+                                </motion.div>
+                              );
+                            })}
+                          </AnimatePresence>
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                )}
+              </div>
+
+              {/* RIGHT SIDEBAR: MINI DECODER MENU + ONLINE REACTIONS + TABLE ACTIVITY */}
+              <div className="flex flex-col gap-4 lg:col-span-4">
+                <DecoderMenu
+                  pendingCodonBases={isForegroundActing ? pendingCodonBases : null}
+                  onSelectAminoAcid={handleSelectDecoderEntry}
+                  wrongCodonId={wrongCodonId}
+                  difficulty={effectiveDifficulty}
+                />
+
+                {/* Online Quick Table Reactions */}
+                {isOnlineSession && (
+                  <section
+                    aria-label="Quick Table Reactions"
+                    className="rounded-2xl border border-[var(--rr-border)] bg-[var(--rr-surface)] p-4"
+                  >
+                    <div className="flex items-baseline justify-between border-b border-[var(--rr-border)] pb-2 mb-2.5">
+                      <h2 className="font-display text-sm font-bold text-[var(--rr-text)]">
+                        Table Reactions
+                      </h2>
+                      <span className="font-mono text-[11px] text-[var(--rr-text-muted)]">
+                        Online Room
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {TABLE_REACTIONS.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleSendReaction(item.id)}
+                          disabled={Date.now() < reactionCooldownUntil}
+                          className="rounded-lg border border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] px-2.5 py-2 text-xs font-semibold text-[var(--rr-text)] hover:brightness-110 disabled:opacity-50 transition whitespace-nowrap cursor-pointer"
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* Recent Table Moves */}
+                <section
+                  aria-label="Recent Table Moves"
+                  className="rounded-2xl border border-[var(--rr-border)] bg-[var(--rr-surface)] p-4"
+                >
+                  <div className="flex items-baseline justify-between border-b border-[var(--rr-border)] pb-2">
+                    <h2 className="font-display text-sm font-bold text-[var(--rr-text)]">
+                      Table Activity
+                    </h2>
+                    <span className="font-mono text-[11px] text-[var(--rr-text-muted)] tabular-nums">
+                      {onlineRoom ? `Room ${onlineRoom.roomCode} · ` : ''}Turn {effectiveTurnNumber}
                     </span>
                   </div>
-
-                  {foregroundPlayer.hand.length === 0 ? (
-                    <div className="flex h-36 items-center justify-center rounded-xl border border-dashed border-white/15 bg-white/5 text-xs text-[#A9C0B9]">
-                      Hand empty — click End Turn to continue; draw a card on your next turn.
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap items-end justify-center gap-3 sm:gap-4 pt-2 pb-1">
-                      {foregroundPlayer.hand.map((card) => {
-                        const isHighlighted =
-                          effectiveGuidedHints && matchingCardIds.has(card.id);
-                        const isDiscard =
-                          isForegroundActing && effectiveTurnPhase === 'DISCARD_PHASE';
-                        const isClickable =
-                          isForegroundActing &&
-                          (effectiveTurnPhase === 'PLAY_PHASE' ||
-                            effectiveTurnPhase === 'DISCARD_PHASE' ||
-                            effectiveTurnPhase === 'START_TURN' ||
-                            effectiveTurnPhase === 'DECODE_CODON');
-
-                        return (
-                          <MrnaCard
-                            key={card.id}
-                            card={card}
-                            onClick={isClickable ? () => handleCardClick(card) : undefined}
-                            disabled={!isForegroundActing}
-                            highlightMatch={isHighlighted}
-                            isDiscardMode={isDiscard}
-                            isShaking={shakingCardId === card.id}
-                            showPairHint={effectiveGuidedHints}
-                          />
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </section>
-            )}
-          </div>
-
-          {/* RIGHT SIDEBAR: SHARED MINI DECODER MENU + RECENT TABLE MOVES (4 cols on desktop) */}
-          <div className="flex flex-col gap-4 lg:col-span-4">
-            <DecoderMenu
-              pendingCodonBases={isForegroundActing ? pendingCodonBases : null}
-              onSelectAminoAcid={handleSelectDecoderEntry}
-              wrongCodonId={wrongCodonId}
-            />
-
-            {/* Recent Table Moves (clean compact list) */}
-            <section
-              aria-label="Recent Table Moves"
-              className="rounded-2xl border border-white/12 bg-[#0D2824]/90 p-4"
-            >
-              <div className="flex items-baseline justify-between border-b border-white/10 pb-2">
-                <h2 className="font-display text-sm font-bold text-[#FAF7F0]">Table Activity</h2>
-                <span className="font-mono text-[11px] text-[#9BB4AD] tabular-nums">
-                  {onlineRoom ? `Room ${onlineRoom.roomCode} · ` : ''}Turn {effectiveTurnNumber}
-                </span>
+                  <ul className="mt-2.5 space-y-2 text-xs">
+                    {effectiveTurnLog.map((entry) => (
+                      <li
+                        key={entry.id}
+                        className="flex items-baseline justify-between gap-2 text-[var(--rr-text-muted)]"
+                      >
+                        <span className="leading-snug">
+                          <strong className="font-semibold text-[var(--rr-text)]">
+                            {entry.playerName}:
+                          </strong>{' '}
+                          {entry.message}
+                        </span>
+                        <span className="font-mono text-[10px] opacity-75 shrink-0 tabular-nums">
+                          T{entry.turnNumber}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               </div>
-              <ul className="mt-2.5 space-y-2 text-xs">
-                {effectiveTurnLog.map((entry) => (
-                  <li
-                    key={entry.id}
-                    className="flex items-baseline justify-between gap-2 text-[#CBE0D9]"
-                  >
-                    <span className="leading-snug">
-                      <strong className="font-semibold text-[#FAF7F0]">{entry.playerName}:</strong>{' '}
-                      {entry.message}
-                    </span>
-                    <span className="font-mono text-[10px] text-[#8DA79F] shrink-0 tabular-nums">
-                      T{entry.turnNumber}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          </div>
-        </main>
+            </main>
+          </>
+        )}
       </div>
 
-      {/* Modals */}
-      <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+      {/* Shared Modals */}
+      <RulesModal
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+        onOpenPrintableKit={() => setPrintableKitOpen(true)}
+      />
+
+      <PrintableKitModal
+        isOpen={printableKitOpen}
+        onClose={() => setPrintableKitOpen(false)}
+      />
+
+      <DownloadPackageModal
+        isOpen={downloadModalOpen}
+        onClose={() => setDownloadModalOpen(false)}
+      />
 
       {foregroundPlayer && (
         <MutationModal

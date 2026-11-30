@@ -339,6 +339,20 @@ class TabletopSoundEngine {
     this.playTone(230, 0.14, 'triangle', 0.055, 0.09, 410);
   }
 
+  public playRepairShield() {
+    this.playTone(440, 0.12, 'sine', 0.075, 0, 587.33);
+    this.playTone(659.25, 0.16, 'triangle', 0.075, 0.08, 880);
+  }
+
+  public playYourTurnChime() {
+    this.playTone(587.33, 0.12, 'sine', 0.06, 0);
+    this.playTone(880, 0.18, 'triangle', 0.055, 0.09);
+  }
+
+  public playReactionPop() {
+    this.playTone(620, 0.06, 'sine', 0.05, 0, 860);
+  }
+
   public playMulligan() {
     this.playCardDiscard();
     window.setTimeout(() => this.playCardDraw(), 160);

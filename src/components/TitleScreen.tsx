@@ -1,7 +1,14 @@
 import { useState } from 'react';
-import { BookOpen, Bot, Globe, Music, Play, Users } from 'lucide-react';
-import { ASSETS, CODON_MENU } from '../game/constants';
-import type { GameConfig, GameMode } from '../game/types';
+import { BookOpen, Bot, Clock, Download, Globe, Music, Play, Printer, Users } from 'lucide-react';
+import { ASSETS, getCodonMenuForDifficulty } from '../game/constants';
+import type {
+  DifficultyMode,
+  GameConfig,
+  GameMode,
+  ThemeId,
+  TurnTimerOption,
+} from '../game/types';
+import { ThemeSwitcher } from './ThemeSwitcher';
 
 interface TitleScreenProps {
   config: GameConfig;
@@ -12,9 +19,13 @@ interface TitleScreenProps {
   initialJoinCode?: string;
   onlineError?: string | null;
   onlineBusy?: boolean;
+  theme: ThemeId;
+  onChangeTheme: (theme: ThemeId) => void;
   musicMuted?: boolean;
   onToggleMusic?: () => void;
   onOpenRules: () => void;
+  onOpenPrintableKit: () => void;
+  onOpenDownloadPackage: () => void;
 }
 
 export function TitleScreen({
@@ -26,9 +37,13 @@ export function TitleScreen({
   initialJoinCode = '',
   onlineError = null,
   onlineBusy = false,
+  theme,
+  onChangeTheme,
   musicMuted = false,
   onToggleMusic,
   onOpenRules,
+  onOpenPrintableKit,
+  onOpenDownloadPackage,
 }: TitleScreenProps) {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [joinCode, setJoinCode] = useState(initialJoinCode);
@@ -49,6 +64,7 @@ export function TitleScreen({
 
   const humanSlots = config.mode === 'VS_BOTS' ? 1 : config.playerCount;
   const primaryOnlineName = config.playerNames[0] || 'Ribosome Player';
+  const previewCodons = getCodonMenuForDifficulty(config.difficulty);
 
   const handleHeroPrimaryAction = () => {
     if (config.mode === 'ONLINE') {
@@ -63,97 +79,116 @@ export function TitleScreen({
   };
 
   return (
-    <div className="min-h-screen bg-[#0D2622] text-[#F7F4EC]">
+    <div className="min-h-screen text-[var(--rr-text)]">
       {/* Clean 3-zone top bar */}
-      <header className="mx-auto flex max-w-6xl items-center justify-between gap-8 border-b border-white/10 px-6 py-4">
-        <span className="font-display text-xl font-extrabold tracking-tight text-[#FAF6EC] whitespace-nowrap shrink-0">
-          Ribosome Race
-        </span>
+      <header className="border-b border-[var(--rr-border)] bg-[var(--rr-header-bg)] backdrop-blur-xs">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-6 px-6 py-4">
+          <span className="font-display text-xl font-extrabold tracking-tight text-[var(--rr-text)] whitespace-nowrap shrink-0">
+            Ribosome Race
+          </span>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#C8D6D1]">
-          <button
-            type="button"
-            onClick={onOpenRules}
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Rules &amp; Guide
-          </button>
-          <a
-            href="#setup-table"
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-          >
-            Table Setup
-          </a>
-          <a
-            href="#codon-preview"
-            className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-          >
-            Codon Chart
-          </a>
-          {onToggleMusic && (
+          <nav className="hidden lg:flex items-center gap-5 text-sm font-medium text-[var(--rr-text-muted)]">
             <button
               type="button"
-              onClick={onToggleMusic}
-              className="inline-flex items-center gap-1.5 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={onOpenRules}
+              className="hover:text-[var(--rr-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Music className="h-3.5 w-3.5" aria-hidden="true" />
-              Music: {musicMuted ? 'Off' : 'On'}
+              Rules &amp; Guide
             </button>
-          )}
-        </nav>
+            <button
+              type="button"
+              onClick={onOpenPrintableKit}
+              className="inline-flex items-center gap-1.5 hover:text-[var(--rr-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              Printable Kit
+            </button>
+            <button
+              type="button"
+              onClick={onOpenDownloadPackage}
+              className="inline-flex items-center gap-1.5 hover:text-[var(--rr-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Download PC ZIP
+            </button>
+            <a
+              href="#setup-table"
+              className="hover:text-[var(--rr-text)] transition-colors whitespace-nowrap shrink-0"
+            >
+              Table Setup
+            </a>
+            {onToggleMusic && (
+              <button
+                type="button"
+                onClick={onToggleMusic}
+                className="inline-flex items-center gap-1.5 hover:text-[var(--rr-text)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Music className="h-3.5 w-3.5" aria-hidden="true" />
+                Music: {musicMuted ? 'Off' : 'On'}
+              </button>
+            )}
+          </nav>
 
-        <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            onClick={handleHeroPrimaryAction}
-            disabled={onlineBusy}
-            className="inline-flex items-center gap-2 rounded-lg bg-[#EAB308] px-4 py-2 text-sm font-bold text-[#1E1A08] hover:bg-[#FACC15] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FEF08A]"
-          >
-            <Play className="h-4 w-4 fill-current" aria-hidden="true" />
-            {config.mode === 'ONLINE' ? 'Open Online Room' : 'Start Game'}
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <ThemeSwitcher theme={theme} onChange={onChangeTheme} compact />
+            <button
+              type="button"
+              onClick={handleHeroPrimaryAction}
+              disabled={onlineBusy}
+              className="inline-flex items-center gap-2 rounded-lg bg-[var(--rr-accent)] px-4 py-2 text-sm font-bold text-[var(--rr-accent-text)] hover:bg-[var(--rr-accent-hover)] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Play className="h-4 w-4 fill-current" aria-hidden="true" />
+              {config.mode === 'ONLINE' ? 'Open Online Room' : 'Start Game'}
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-6xl px-6 py-10 lg:py-12">
         {/* Hero 2-column split */}
         <section className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12">
-          {/* Left copy + setup panel */}
+          {/* Left copy */}
           <div className="flex flex-col justify-between lg:col-span-6">
             <div>
-              <p className="text-xs font-medium tracking-wide text-[#B7CEC7]">
+              <p className="text-xs font-medium tracking-wide text-[var(--rr-text-muted)]">
                 Cell &amp; Molecular Biology · Central Dogma Tabletop Card Game · 2–4 Players
               </p>
               <h1
                 style={{ textWrap: 'balance' }}
-                className="mt-3 font-display text-4xl font-extrabold tracking-tight text-[#FAF7F0] sm:text-5xl leading-[1.08]"
+                className="mt-3 font-display text-4xl font-extrabold tracking-tight text-[var(--rr-text)] sm:text-5xl leading-[1.08]"
               >
                 Transcribe DNA, decode codons, and build the first protein.
               </h1>
-              <p className="mt-4 max-w-xl text-base leading-relaxed text-[#CFE0DA]">
-                Race as rival cellular ribosomes. Draw mRNA nucleotide cards to pair with your
-                12-base DNA template strip, translate every three-letter codon on the Mini Decoder
-                Menu, and snap all 4 Amino Acid beads onto your string to shout{' '}
-                <strong className="font-semibold text-[#FAF6EC]">PROTEIN!</strong>
+              <p className="mt-4 max-w-xl text-base leading-relaxed text-[var(--rr-text-muted)]">
+                Race as rival cellular ribosomes. Draw mRNA nucleotide cards to pair with your DNA
+                template strip, translate every three-letter codon on the Mini Decoder Menu, and snap
+                every Amino Acid bead onto your string to shout{' '}
+                <strong className="font-semibold text-[var(--rr-text)]">PROTEIN!</strong>
               </p>
 
               {/* 3-step Central Dogma loop */}
-              <div className="mt-6 grid grid-cols-3 gap-4 border-y border-white/12 py-4">
+              <div className="mt-6 grid grid-cols-3 gap-4 border-y border-[var(--rr-border)] py-4">
                 <div>
-                  <div className="font-mono text-xs font-semibold text-[#EAB308]">01. Transcribe</div>
-                  <p className="mt-1 text-xs leading-snug text-[#D4E3DE]">
+                  <div className="font-mono text-xs font-semibold text-[var(--rr-accent)]">
+                    01. Transcribe
+                  </div>
+                  <p className="mt-1 text-xs leading-snug text-[var(--rr-text-muted)]">
                     Pair DNA bases with complementary mRNA cards (A→U, T→A, G→C, C→G).
                   </p>
                 </div>
                 <div>
-                  <div className="font-mono text-xs font-semibold text-[#EAB308]">02. Translate</div>
-                  <p className="mt-1 text-xs leading-snug text-[#D4E3DE]">
+                  <div className="font-mono text-xs font-semibold text-[var(--rr-accent)]">
+                    02. Translate
+                  </div>
+                  <p className="mt-1 text-xs leading-snug text-[var(--rr-text-muted)]">
                     Read each 3-base codon on the shared Decoder Menu to identify its amino acid.
                   </p>
                 </div>
                 <div>
-                  <div className="font-mono text-xs font-semibold text-[#EAB308]">03. Synthesize</div>
-                  <p className="mt-1 text-xs leading-snug text-[#D4E3DE]">
+                  <div className="font-mono text-xs font-semibold text-[var(--rr-accent)]">
+                    03. Synthesize
+                  </div>
+                  <p className="mt-1 text-xs leading-snug text-[var(--rr-text-muted)]">
                     Link MET through the Red STOP bead before rival ribosomes finish.
                   </p>
                 </div>
@@ -165,7 +200,7 @@ export function TitleScreen({
                 type="button"
                 onClick={handleHeroPrimaryAction}
                 disabled={onlineBusy}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#EAB308] px-6 py-3 text-base font-bold text-[#1E1A08] shadow-md hover:bg-[#FACC15] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FEF08A]"
+                className="inline-flex items-center gap-2 rounded-xl bg-[var(--rr-accent)] px-6 py-3 text-base font-bold text-[var(--rr-accent-text)] shadow-md hover:bg-[var(--rr-accent-hover)] disabled:opacity-50 transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Play className="h-4 w-4 fill-current" aria-hidden="true" />
                 {config.mode === 'ONLINE'
@@ -177,17 +212,33 @@ export function TitleScreen({
               <button
                 type="button"
                 onClick={onOpenRules}
-                className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/5 px-5 py-3 text-sm font-semibold text-[#F5F2EA] hover:bg-white/10 transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-xl border border-[var(--rr-border)] bg-[var(--rr-surface)] px-4 py-3 text-sm font-semibold text-[var(--rr-text)] hover:brightness-110 transition whitespace-nowrap cursor-pointer"
               >
                 <BookOpen className="h-4 w-4" aria-hidden="true" />
-                Read Full Rules
+                Read Rules
+              </button>
+              <button
+                type="button"
+                onClick={onOpenPrintableKit}
+                className="inline-flex items-center gap-2 rounded-xl border border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] px-4 py-3 text-sm font-semibold text-[var(--rr-text)] hover:brightness-110 transition whitespace-nowrap cursor-pointer"
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" />
+                Printable Kit
+              </button>
+              <button
+                type="button"
+                onClick={onOpenDownloadPackage}
+                className="inline-flex items-center gap-2 rounded-xl border border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] px-4 py-3 text-sm font-semibold text-[var(--rr-text)] hover:brightness-110 transition whitespace-nowrap cursor-pointer"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Download PC ZIP
               </button>
             </div>
           </div>
 
           {/* Right hero tabletop visual */}
           <div className="lg:col-span-6">
-            <div className="relative h-full min-h-[280px] overflow-hidden rounded-2xl border border-[#C8B894]/30 bg-[#12332D] shadow-[0_18px_40px_rgba(0,0,0,0.4)]">
+            <div className="relative h-full min-h-[280px] overflow-hidden rounded-2xl border border-[var(--rr-border)] bg-[#12332D] shadow-[0_18px_40px_rgba(0,0,0,0.32)]">
               {!heroImgFailed ? (
                 <img
                   src={ASSETS.heroTabletop}
@@ -208,7 +259,7 @@ export function TitleScreen({
               )}
               <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#081916]/90 via-[#081916]/40 to-transparent p-5">
                 <p className="font-mono text-xs font-semibold text-[#F5E7C4]">
-                  4 DNA Template Strips · 60-Card mRNA Deck · Solo, Pass &amp; Play, or Online Rooms
+                  Standard 12-Base &amp; Challenge 15-Base · Proofread Enzyme · Solo, Pass &amp; Play, or Online Rooms
                 </p>
               </div>
             </div>
@@ -216,15 +267,12 @@ export function TitleScreen({
         </section>
 
         {/* Table Setup & Codon Preview */}
-        <section
-          id="setup-table"
-          className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12"
-        >
+        <section id="setup-table" className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12">
           {/* Setup Controls */}
-          <div className="rounded-2xl border border-[#D8CBB0] bg-[#FAF8F2] p-6 text-[#18221F] shadow-lg lg:col-span-7">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E1D8C5] pb-3">
-              <h2 className="font-display text-xl font-bold text-[#14201C]">Table Setup</h2>
-              <span className="text-xs font-medium text-[#54635E]">
+          <div className="rounded-2xl border border-[var(--rr-board-border)] bg-[var(--rr-board-bg)] p-6 text-[var(--rr-board-text)] shadow-lg lg:col-span-7">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--rr-board-border)] pb-3">
+              <h2 className="font-display text-xl font-bold">Table Setup</h2>
+              <span className="text-xs font-medium text-[var(--rr-board-muted)]">
                 Play solo, pass one device, or host a live online room
               </span>
             </div>
@@ -269,6 +317,59 @@ export function TitleScreen({
                   <Globe className="h-3.5 w-3.5" aria-hidden="true" />
                   Online Room
                 </button>
+              </div>
+            </div>
+
+            {/* Difficulty & Turn Timer Row */}
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-[#3C4A45]">
+                  Difficulty Tier
+                </label>
+                <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-xl bg-[#EAE3D2] p-1">
+                  {(
+                    [
+                      ['STANDARD', 'Standard (4 Codons)'],
+                      ['CHALLENGE', 'Challenge (5 Codons)'],
+                    ] as [DifficultyMode, string][]
+                  ).map(([tier, label]) => (
+                    <button
+                      key={tier}
+                      type="button"
+                      onClick={() => onChangeConfig({ ...config, difficulty: tier })}
+                      className={`rounded-lg px-2 py-2 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                        config.difficulty === tier
+                          ? 'bg-[#133830] text-white shadow-sm'
+                          : 'text-[#3C4A45] hover:text-[#14201C]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="flex items-center gap-1 text-xs font-semibold text-[#3C4A45]">
+                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                  Per-Turn Timer
+                </label>
+                <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-xl bg-[#EAE3D2] p-1">
+                  {([0, 30, 60] as TurnTimerOption[]).map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => onChangeConfig({ ...config, turnTimerSeconds: sec })}
+                      className={`rounded-lg px-2 py-2 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
+                        config.turnTimerSeconds === sec
+                          ? 'bg-[#133830] text-white shadow-sm'
+                          : 'text-[#3C4A45] hover:text-[#14201C]'
+                      }`}
+                    >
+                      {sec === 0 ? 'Off' : `${sec}s`}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -405,8 +506,8 @@ export function TitleScreen({
             )}
 
             {/* Rules Toggles */}
-            <div className="mt-5 grid grid-cols-1 gap-3 border-t border-[#E1D8C5] pt-4 sm:grid-cols-2">
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#E2DAC7] bg-white/80 p-3 hover:border-[#C7BA9C]">
+            <div className="mt-5 grid grid-cols-1 gap-3 border-t border-[var(--rr-board-border)] pt-4 sm:grid-cols-3">
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E2DAC7] bg-white p-3 hover:border-[#C7BA9C]">
                 <input
                   type="checkbox"
                   checked={config.includeMutations}
@@ -416,14 +517,14 @@ export function TitleScreen({
                   className="mt-0.5 h-4 w-4 accent-[#133830]"
                 />
                 <div>
-                  <div className="text-xs font-bold text-[#17221E]">Mutation Action Cards</div>
+                  <div className="text-xs font-bold text-[#17221E]">Mutations &amp; Proofread</div>
                   <div className="mt-0.5 text-[11px] leading-snug text-[#55645F]">
-                    Include Point Mutation (swap card) &amp; Frameshift (discard partial codon).
+                    Point Swap, Frameshift &amp; Proofread Enzyme shield.
                   </div>
                 </div>
               </label>
 
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#E2DAC7] bg-white/80 p-3 hover:border-[#C7BA9C]">
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E2DAC7] bg-white p-3 hover:border-[#C7BA9C]">
                 <input
                   type="checkbox"
                   checked={config.guidedHints}
@@ -431,9 +532,24 @@ export function TitleScreen({
                   className="mt-0.5 h-4 w-4 accent-[#133830]"
                 />
                 <div>
-                  <div className="text-xs font-bold text-[#17221E]">Guided Base-Pair Hints</div>
+                  <div className="text-xs font-bold text-[#17221E]">Base-Pair Hints</div>
                   <div className="mt-0.5 text-[11px] leading-snug text-[#55645F]">
-                    Highlight playable matching cards. Turn off for quiz-mode practice.
+                    Highlight playable cards; turn off for quiz practice.
+                  </div>
+                </div>
+              </label>
+
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#E2DAC7] bg-white p-3 hover:border-[#C7BA9C]">
+                <input
+                  type="checkbox"
+                  checked={config.showWalkthrough}
+                  onChange={(e) => onChangeConfig({ ...config, showWalkthrough: e.target.checked })}
+                  className="mt-0.5 h-4 w-4 accent-[#133830]"
+                />
+                <div>
+                  <div className="text-xs font-bold text-[#17221E]">Turn-1 Guide</div>
+                  <div className="mt-0.5 text-[11px] leading-snug text-[#55645F]">
+                    1-minute live walkthrough on your opening turn.
                   </div>
                 </div>
               </label>
@@ -443,30 +559,37 @@ export function TitleScreen({
           {/* Mini Decoder Menu Preview */}
           <div
             id="codon-preview"
-            className="rounded-2xl border border-white/14 bg-[#12332D] p-6 lg:col-span-5"
+            className="rounded-2xl border border-[var(--rr-border)] bg-[var(--rr-surface)] p-6 lg:col-span-5"
           >
-            <div className="flex items-baseline justify-between gap-2 border-b border-white/12 pb-3">
-              <h2 className="font-display text-xl font-bold text-[#FAF6EC]">
+            <div className="flex items-baseline justify-between gap-2 border-b border-[var(--rr-border)] pb-3">
+              <h2 className="font-display text-xl font-bold text-[var(--rr-text)]">
                 Shared Decoder Menu
               </h2>
-              <span className="font-mono text-xs text-[#B6CCC5]">mRNA → Bead</span>
+              <span className="font-mono text-xs text-[var(--rr-text-muted)]">
+                {config.difficulty === 'CHALLENGE' ? 'Challenge · 8 Codons' : 'Standard · 5 Codons'}
+              </span>
             </div>
-            <p className="mt-2.5 text-xs leading-relaxed text-[#CBE0D9]">
-              Every DNA strip starts with <span className="font-mono font-bold text-white">T-A-C</span>{' '}
-              (Start) and ends with <span className="font-mono font-bold text-white">A-T-T</span>{' '}
+            <p className="mt-2.5 text-xs leading-relaxed text-[var(--rr-text-muted)]">
+              Every DNA strip starts with{' '}
+              <span className="font-mono font-bold text-[var(--rr-text)]">T-A-C</span> (Start) and
+              ends with <span className="font-mono font-bold text-[var(--rr-text)]">A-T-T</span>{' '}
               (Stop) so all players have a fair, solvable race.
             </p>
 
-            <div className="mt-4 divide-y divide-white/10">
-              {CODON_MENU.map((entry) => (
-                <div key={entry.id} className="flex items-center justify-between py-2.5">
+            <div className="mt-4 divide-y divide-[var(--rr-border)]">
+              {previewCodons.map((entry) => (
+                <div key={entry.id} className="flex items-center justify-between py-2">
                   <div className="flex items-center gap-3">
-                    <span className="font-mono text-sm font-bold tracking-wider text-[#F5D27A] w-16">
+                    <span className="font-mono text-sm font-bold tracking-wider text-[var(--rr-accent)] w-16">
                       {entry.bases.join('-')}
                     </span>
                     <div>
-                      <div className="text-sm font-semibold text-[#FAF7F0]">{entry.name}</div>
-                      <div className="text-[11px] text-[#B7CEC7]">{entry.roleNote}</div>
+                      <div className="text-sm font-semibold text-[var(--rr-text)]">
+                        {entry.name}
+                      </div>
+                      <div className="text-[11px] text-[var(--rr-text-muted)]">
+                        {entry.roleNote}
+                      </div>
                     </div>
                   </div>
                   <span

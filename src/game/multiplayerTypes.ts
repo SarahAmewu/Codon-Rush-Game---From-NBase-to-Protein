@@ -1,12 +1,28 @@
 import type {
   AminoAcidId,
+  DifficultyMode,
   DnaStripDefinition,
   FeedbackBanner,
   GameCard,
   Player,
+  PlayerStats,
+  ReactionId,
+  TableReactionEvent,
   TurnLogEntry,
   TurnPhase,
+  TurnTimerOption,
 } from './types.ts';
+
+export type SoundHint =
+  | 'draw'
+  | 'discard'
+  | 'place'
+  | 'bead'
+  | 'mutation'
+  | 'repair'
+  | 'mulligan'
+  | 'error'
+  | 'victory';
 
 export interface OnlinePlayerSummary {
   id: string;
@@ -20,11 +36,14 @@ export interface OnlinePlayerSummary {
   hand: GameCard[];
   placedMrna: Player['placedMrna'];
   beads: AminoAcidId[];
+  stats: PlayerStats;
 }
 
 export interface OnlineRoomSettings {
+  difficulty: DifficultyMode;
   includeMutations: boolean;
   guidedHints: boolean;
+  turnTimerSeconds: TurnTimerOption;
 }
 
 export interface OnlineRoomSnapshot {
@@ -38,6 +57,7 @@ export interface OnlineRoomSnapshot {
   turnNumber: number;
   turnPhase: TurnPhase;
   basePlayedThisTurn: number;
+  turnDeadlineMs: number | null;
   drawPileCount: number;
   discardPileCount: number;
   topDiscard: GameCard | null;
@@ -103,6 +123,14 @@ export type ClientWsMessage =
       giveCardId: string | null;
     }
   | {
+      type: 'PLAY_REPAIR_ENZYME';
+      cardId: string;
+    }
+  | {
+      type: 'SEND_REACTION';
+      reactionId: ReactionId;
+    }
+  | {
       type: 'END_TURN';
     }
   | {
@@ -133,15 +161,11 @@ export type ServerWsMessage =
   | {
       type: 'ROOM_STATE';
       state: OnlineRoomSnapshot;
-      soundHint?:
-        | 'draw'
-        | 'discard'
-        | 'place'
-        | 'bead'
-        | 'mutation'
-        | 'mulligan'
-        | 'error'
-        | 'victory';
+      soundHint?: SoundHint;
+    }
+  | {
+      type: 'REACTION';
+      reaction: TableReactionEvent;
     }
   | {
       type: 'ACTION_REJECTED';

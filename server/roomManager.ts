@@ -11,12 +11,17 @@ import {
   DNA_STRIPS,
   DNA_TO_MRNA,
   MRNA_CARD_STYLE,
+  TABLE_REACTIONS,
   buildDeck,
+  createEmptyStats,
   decodeCodon,
   drawCardsWithReshuffle,
+  findLatestBaseInDiscard,
+  findRepairShieldCard,
   getCodonBasesAt,
   getExpectedDnaBase,
   getExpectedMrnaBase,
+  getStripsForDifficulty,
   getUnclaimedCodonIndex,
   getUncompletedCodonCount,
   shuffle,
@@ -26,15 +31,20 @@ import type {
   OnlineRoomSettings,
   OnlineRoomSnapshot,
   ServerWsMessage,
+  SoundHint,
 } from '../src/game/multiplayerTypes.ts';
 import type {
   AminoAcidId,
+  DifficultyMode,
   DnaStripDefinition,
   FeedbackBanner,
   GameCard,
   Player,
+  PlayerStats,
+  ReactionId,
   TurnLogEntry,
   TurnPhase,
+  TurnTimerOption,
 } from '../src/game/types.ts';
 
 interface ServerPlayer {
@@ -47,6 +57,7 @@ interface ServerPlayer {
   hand: GameCard[];
   placedMrna: Player['placedMrna'];
   beads: AminoAcidId[];
+  stats: PlayerStats;
 }
 
 interface Room {
@@ -61,12 +72,15 @@ interface Room {
   turnNumber: number;
   turnPhase: TurnPhase;
   basePlayedThisTurn: number;
+  turnDeadlineMs: number | null;
   winnerId: string | null;
   feedback: FeedbackBanner | null;
   turnLog: TurnLogEntry[];
   eventCounter: number;
   lastActivityAt: number;
   botTimer: ReturnType<typeof setTimeout> | null;
+  turnTimer: ReturnType<typeof setTimeout> | null;
+  lastReactionByPlayer: Map<string, number>;
 }
 
 export interface ClientConnection {
@@ -80,6 +94,7 @@ const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ROOM_CODE_REGEX = /^[A-Z2-9]{5}$/;
 const MAX_ROOMS = 200;
 const IDLE_ROOM_TTL_MS = 30 * 60 * 1000;
+const REACTION_COOLDOWN_MS = 2000;
 
 export function sanitizePlayerName(raw: unknown, fallback: string): string {
   if (typeof raw !== 'string') return fallback;
@@ -91,6 +106,24 @@ export function normalizeRoomCode(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const normalized = raw.trim().toUpperCase();
   return ROOM_CODE_REGEX.test(normalized) ? normalized : null;
+}
+
+function sanitizeDifficulty(raw: unknown): DifficultyMode {
+  return raw === 'CHALLENGE' ? 'CHALLENGE' : 'STANDARD';
+}
+
+function sanitizeTurnTimer(raw: unknown): TurnTimerOption {
+  if (raw === 30 || raw === 60) return raw;
+  return 0;
+}
+
+function sanitizeSettings(raw?: Partial<OnlineRoomSettings>): OnlineRoomSettings {
+  return {
+    difficulty: sanitizeDifficulty(raw?.difficulty),
+    includeMutations: Boolean(raw?.includeMutations ?? true),
+    guidedHints: Boolean(raw?.guidedHints ?? true),
+    turnTimerSeconds: sanitizeTurnTimer(raw?.turnTimerSeconds),
+  };
 }
 
 export class RoomManager {
@@ -107,6 +140,7 @@ export class RoomManager {
     clearInterval(this.cleanupTimer);
     for (const room of this.rooms.values()) {
       if (room.botTimer) clearTimeout(room.botTimer);
+      if (room.turnTimer) clearTimeout(room.turnTimer);
     }
     this.rooms.clear();
     this.connections.clear();
@@ -126,7 +160,6 @@ export class RoomManager {
       if (!room) return;
       const player = room.players.find((p) => p.id === conn.playerId);
       if (player) {
-        // Check if another active socket already replaced this player
         const stillHasSocket = Array.from(this.connections.values()).some(
           (c) => c.roomCode === room.code && c.playerId === player.id,
         );
@@ -234,6 +267,12 @@ export class RoomManager {
       case 'PLAY_POINT_MUTATION':
         this.handlePointMutation(room, conn, msg.cardId, msg.targetPlayerId, msg.giveCardId);
         break;
+      case 'PLAY_REPAIR_ENZYME':
+        this.handlePlayRepairEnzyme(room, conn, msg.cardId);
+        break;
+      case 'SEND_REACTION':
+        this.handleSendReaction(room, conn, msg.reactionId);
+        break;
       case 'END_TURN':
         this.handleEndTurn(room, conn);
         break;
@@ -269,7 +308,6 @@ export class RoomManager {
       return;
     }
 
-    // Detach from any previous room cleanly
     if (conn.roomCode) {
       this.leaveRoom(conn);
     }
@@ -278,11 +316,7 @@ export class RoomManager {
     const playerId = `p-${crypto.randomUUID().slice(0, 8)}`;
     const reconnectToken = crypto.randomBytes(18).toString('hex');
     const name = sanitizePlayerName(rawName, 'Host Ribosome');
-
-    const settings: OnlineRoomSettings = {
-      includeMutations: Boolean(rawSettings?.includeMutations ?? true),
-      guidedHints: Boolean(rawSettings?.guidedHints ?? true),
-    };
+    const settings = sanitizeSettings(rawSettings);
 
     const hostPlayer: ServerPlayer = {
       id: playerId,
@@ -294,6 +328,7 @@ export class RoomManager {
       hand: [],
       placedMrna: [],
       beads: [],
+      stats: createEmptyStats(),
     };
 
     const room: Room = {
@@ -308,12 +343,15 @@ export class RoomManager {
       turnNumber: 1,
       turnPhase: 'START_TURN',
       basePlayedThisTurn: 0,
+      turnDeadlineMs: null,
       winnerId: null,
       feedback: null,
       turnLog: [],
       eventCounter: 1,
       lastActivityAt: Date.now(),
       botTimer: null,
+      turnTimer: null,
+      lastReactionByPlayer: new Map(),
     };
 
     this.pushLog(room, 'Table', `${name} created room ${code}.`);
@@ -371,6 +409,7 @@ export class RoomManager {
       hand: [],
       placedMrna: [],
       beads: [],
+      stats: createEmptyStats(),
     };
 
     room.players.push(newPlayer);
@@ -415,7 +454,6 @@ export class RoomManager {
       return;
     }
 
-    // Constant-time token verification
     const expectedBuf = Buffer.from(player.reconnectToken, 'utf8');
     const providedBuf = Buffer.from(reconnectToken, 'utf8');
     if (
@@ -491,10 +529,7 @@ export class RoomManager {
     }
     if (room.status !== 'LOBBY') return;
 
-    room.settings = {
-      includeMutations: Boolean(next?.includeMutations),
-      guidedHints: Boolean(next?.guidedHints),
-    };
+    room.settings = sanitizeSettings(next);
     this.broadcastState(room);
   }
 
@@ -514,6 +549,7 @@ export class RoomManager {
       hand: [],
       placedMrna: [],
       beads: [],
+      stats: createEmptyStats(),
     });
     this.pushLog(room, 'Table', `Host added ${botName} to the table.`);
     this.broadcastState(room);
@@ -545,15 +581,18 @@ export class RoomManager {
       clearTimeout(room.botTimer);
       room.botTimer = null;
     }
+    this.clearTurnTimer(room);
 
-    const shuffledStrips = shuffle(DNA_STRIPS).slice(0, room.players.length);
-    const deck = buildDeck(room.settings.includeMutations);
+    const stripsPool = getStripsForDifficulty(room.settings.difficulty);
+    const shuffledStrips = shuffle(stripsPool).slice(0, room.players.length);
+    const deck = buildDeck(room.settings.includeMutations, room.settings.difficulty);
 
     room.players.forEach((p, idx) => {
       p.strip = shuffledStrips[idx];
       p.hand = deck.splice(-3, 3);
       p.placedMrna = [];
       p.beads = [];
+      p.stats = createEmptyStats();
     });
 
     room.status = 'PLAYING';
@@ -567,7 +606,13 @@ export class RoomManager {
     room.turnLog = [];
 
     const first = room.players[0];
-    this.pushLog(room, 'Table', `Match started! Dealt 3 mRNA cards each (${deck.length} in Draw Deck).`);
+    const modeLabel =
+      room.settings.difficulty === 'CHALLENGE' ? 'Challenge (15-base)' : 'Standard (12-base)';
+    this.pushLog(
+      room,
+      'Table',
+      `${modeLabel} match started! Dealt 3 mRNA cards each (${deck.length} in Draw Deck).`,
+    );
     this.setFeedback(
       room,
       'info',
@@ -575,6 +620,7 @@ export class RoomManager {
       'Draw 1 card from the center deck or choose Mulligan if all 3 cards are stuck.',
     );
 
+    this.armTurnTimer(room);
     this.broadcastState(room, 'draw');
     this.scheduleBotIfNeeded(room);
   }
@@ -608,7 +654,7 @@ export class RoomManager {
       room,
       'info',
       `${active.name} drew 1 card${reshuffleNote}`,
-      'Step 2: Play 1–3 matching mRNA cards in left-to-right order, play a Mutation, or end turn.',
+      'Step 2: Play 1–3 matching mRNA cards in left-to-right order, play an Action card, or end turn.',
     );
 
     this.broadcastState(room, 'draw');
@@ -672,6 +718,7 @@ export class RoomManager {
     if (!expectedMrna || !expectedDna) return;
 
     if (card.base !== expectedMrna) {
+      active.stats.baseMistakes += 1;
       const dnaInfo = DNA_BASE_INFO[expectedDna];
       conn?.send({
         type: 'ACTION_REJECTED',
@@ -684,12 +731,14 @@ export class RoomManager {
 
     active.hand = active.hand.filter((c) => c.id !== card.id);
     active.placedMrna.push(card);
+    active.stats.baseCorrect += 1;
     room.basePlayedThisTurn += 1;
 
+    const totalBases = active.strip.dnaBases.length;
     this.pushLog(
       room,
       active.name,
-      `Transcribed DNA ${expectedDna} → mRNA ${card.base} (slot ${active.placedMrna.length}/12).`,
+      `Transcribed DNA ${expectedDna} → mRNA ${card.base} (slot ${active.placedMrna.length}/${totalBases}).`,
     );
 
     const updatedView = this.toEnginePlayer(active);
@@ -742,6 +791,7 @@ export class RoomManager {
     if (!codonBases) return;
 
     if (entry.codon !== codonBases.join('')) {
+      active.stats.decodeMistakes += 1;
       conn?.send({
         type: 'ACTION_REJECTED',
         reason: `Not quite — ${entry.bases.join('-')} codes for ${entry.name}`,
@@ -752,18 +802,20 @@ export class RoomManager {
     }
 
     active.beads.push(entry.id);
+    active.stats.decodeCorrect += 1;
+    const totalCodons = active.strip.codons.length;
     this.pushLog(
       room,
       active.name,
-      `Translated ${entry.bases.join('-')} → ${entry.name} (${entry.id}) bead attached (${active.beads.length}/4).`,
+      `Translated ${entry.bases.join('-')} → ${entry.name} (${entry.id}) bead attached (${active.beads.length}/${totalCodons}).`,
     );
 
-    if (active.beads.length >= 4) {
+    if (active.beads.length >= totalCodons) {
       room.turnPhase = 'READY_TO_SHOUT';
       this.setFeedback(
         room,
         'success',
-        `${active.name} linked all 4 Amino Acid beads!`,
+        `${active.name} linked all ${totalCodons} Amino Acid beads!`,
         active.isBot
           ? `${active.name} is ready to shout "PROTEIN!"`
           : `Polypeptide chain complete! Click "SHOUT PROTEIN!" to win the match!`,
@@ -805,6 +857,29 @@ export class RoomManager {
         reason: 'Invalid Frameshift Target',
         detail: `${target.name} has no uncompleted codon to disrupt.`,
       });
+      return;
+    }
+
+    // Proofread Enzyme auto-shield check
+    const shieldCard = findRepairShieldCard(target.hand);
+    if (shieldCard) {
+      active.hand = active.hand.filter((c) => c.id !== card.id);
+      target.hand = target.hand.filter((c) => c.id !== shieldCard.id);
+      room.discardPile.push(card, shieldCard);
+
+      this.pushLog(
+        room,
+        target.name,
+        `Proofread Enzyme automatically blocked ${active.name}'s Frameshift Mutation!`,
+      );
+      this.setFeedback(
+        room,
+        'success',
+        `Proofread Enzyme Blocked Frameshift!`,
+        `${target.name}'s Proofread Enzyme neutralized ${active.name}'s Frameshift before the reading frame shifted.`,
+      );
+      this.broadcastState(room, 'repair');
+      this.scheduleBotIfNeeded(room);
       return;
     }
 
@@ -853,6 +928,29 @@ export class RoomManager {
       return;
     }
 
+    // Proofread Enzyme auto-shield check
+    const shieldCard = findRepairShieldCard(target.hand);
+    if (shieldCard) {
+      active.hand = active.hand.filter((c) => c.id !== card.id);
+      target.hand = target.hand.filter((c) => c.id !== shieldCard.id);
+      room.discardPile.push(card, shieldCard);
+
+      this.pushLog(
+        room,
+        target.name,
+        `Proofread Enzyme automatically blocked ${active.name}'s Point Mutation swap!`,
+      );
+      this.setFeedback(
+        room,
+        'success',
+        `Proofread Enzyme Blocked Point Mutation!`,
+        `${target.name}'s Proofread Enzyme caught and canceled ${active.name}'s nucleotide swap.`,
+      );
+      this.broadcastState(room, 'repair');
+      this.scheduleBotIfNeeded(room);
+      return;
+    }
+
     const randomIdx = Math.floor(Math.random() * target.hand.length);
     const takenCard = target.hand[randomIdx];
     const remainingActiveHand = active.hand.filter((c) => c.id !== card.id);
@@ -884,6 +982,80 @@ export class RoomManager {
 
     this.broadcastState(room, 'mutation');
     this.scheduleBotIfNeeded(room);
+  }
+
+  private handlePlayRepairEnzyme(room: Room, conn: ClientConnection | null, cardId: string) {
+    const active = room.players[room.currentPlayerIndex];
+    if (!active || room.status !== 'PLAYING' || room.turnPhase !== 'PLAY_PHASE') return;
+    if (conn && active.id !== conn.playerId) return;
+
+    const card = active.hand.find((c) => c.id === cardId);
+    if (!card || card.kind !== 'MUTATION' || card.mutation !== 'REPAIR_ENZYME') return;
+
+    const recovered = findLatestBaseInDiscard(room.discardPile);
+    if (!recovered || recovered.kind !== 'BASE') {
+      conn?.send({
+        type: 'ACTION_REJECTED',
+        reason: 'No mRNA Base in Discard Pile',
+        detail:
+          'No mRNA base cards have been discarded yet. Keep Proofread Enzyme in hand to auto-block an incoming Mutation!',
+        shakeCardId: cardId,
+      });
+      return;
+    }
+
+    active.hand = active.hand.filter((c) => c.id !== card.id);
+    room.discardPile = room.discardPile.filter((c) => c.id !== recovered.id);
+    room.discardPile.push(card);
+    active.hand.push(recovered);
+
+    const baseName = MRNA_CARD_STYLE[recovered.base].name;
+    this.pushLog(
+      room,
+      active.name,
+      `Played Proofread Enzyme to recover mRNA ${recovered.base} (${baseName}) from Discard.`,
+    );
+    this.setFeedback(
+      room,
+      'success',
+      `Proofread Enzyme Recovered mRNA ${recovered.base}!`,
+      `${active.name} salvaged ${recovered.base} (${baseName}) from the Discard Pile back into hand.`,
+    );
+
+    this.broadcastState(room, 'repair');
+    this.scheduleBotIfNeeded(room);
+  }
+
+  private handleSendReaction(room: Room, conn: ClientConnection, reactionId: ReactionId) {
+    if (!conn.playerId) return;
+    const sender = room.players.find((p) => p.id === conn.playerId);
+    if (!sender) return;
+
+    const found = TABLE_REACTIONS.find((r) => r.id === reactionId);
+    if (!found) return;
+
+    const now = Date.now();
+    const lastSent = room.lastReactionByPlayer.get(sender.id) ?? 0;
+    if (now - lastSent < REACTION_COOLDOWN_MS) return;
+    room.lastReactionByPlayer.set(sender.id, now);
+
+    room.eventCounter += 1;
+    const payload: ServerWsMessage = {
+      type: 'REACTION',
+      reaction: {
+        id: room.eventCounter,
+        playerId: sender.id,
+        playerName: sender.name,
+        reactionId: found.id,
+        text: found.label,
+      },
+    };
+
+    for (const peer of this.connections.values()) {
+      if (peer.roomCode === room.code && peer.playerId) {
+        peer.send(payload);
+      }
+    }
   }
 
   private handleEndTurn(room: Room, conn: ClientConnection) {
@@ -928,7 +1100,9 @@ export class RoomManager {
         ? `mRNA ${card.base} (${MRNA_CARD_STYLE[card.base].name})`
         : card.mutation === 'POINT_MUTATION'
           ? 'Point Mutation'
-          : 'Frameshift';
+          : card.mutation === 'FRAMESHIFT'
+            ? 'Frameshift'
+            : 'Proofread Enzyme';
 
     this.pushLog(room, active.name, `Discarded ${label} (hand limit 3).`);
     this.advanceTurn(room, 'discard');
@@ -942,31 +1116,23 @@ export class RoomManager {
       clearTimeout(room.botTimer);
       room.botTimer = null;
     }
+    this.clearTurnTimer(room);
 
     room.winnerId = active.id;
     room.status = 'VICTORY';
+    const totalBases = active.strip?.dnaBases.length ?? 12;
+    const totalCodons = active.strip?.codons.length ?? 4;
     this.pushLog(room, active.name, 'Shouted "PROTEIN!" and won the race!');
     this.setFeedback(
       room,
       'success',
       `"PROTEIN!" — ${active.name} Wins!`,
-      'All 12 DNA bases transcribed and all 4 Amino Acid beads linked.',
+      `All ${totalBases} DNA bases transcribed and all ${totalCodons} Amino Acid beads linked.`,
     );
     this.broadcastState(room, 'victory');
   }
 
-  private advanceTurn(
-    room: Room,
-    soundHint?:
-      | 'draw'
-      | 'discard'
-      | 'place'
-      | 'bead'
-      | 'mutation'
-      | 'mulligan'
-      | 'error'
-      | 'victory',
-  ) {
+  private advanceTurn(room: Room, soundHint?: SoundHint) {
     const nextIdx = (room.currentPlayerIndex + 1) % room.players.length;
     if (nextIdx === 0) {
       room.turnNumber += 1;
@@ -985,8 +1151,91 @@ export class RoomManager {
         : 'Draw 1 card from the center deck or spend the turn on a Mulligan.',
     );
 
+    this.armTurnTimer(room);
     this.broadcastState(room, soundHint);
     this.scheduleBotIfNeeded(room);
+  }
+
+  private clearTurnTimer(room: Room) {
+    if (room.turnTimer) {
+      clearTimeout(room.turnTimer);
+      room.turnTimer = null;
+    }
+    room.turnDeadlineMs = null;
+  }
+
+  private armTurnTimer(room: Room) {
+    this.clearTurnTimer(room);
+    if (room.status !== 'PLAYING' || room.settings.turnTimerSeconds <= 0) return;
+
+    const active = room.players[room.currentPlayerIndex];
+    if (!active || active.isBot) return;
+
+    const durationMs = room.settings.turnTimerSeconds * 1000;
+    room.turnDeadlineMs = Date.now() + durationMs;
+
+    room.turnTimer = setTimeout(() => {
+      room.turnTimer = null;
+      room.turnDeadlineMs = null;
+      this.handleTurnTimeout(room, active.id);
+    }, durationMs);
+  }
+
+  private handleTurnTimeout(room: Room, expectedPlayerId: string) {
+    if (room.status !== 'PLAYING') return;
+    const active = room.players[room.currentPlayerIndex];
+    if (!active || active.id !== expectedPlayerId || !active.strip) return;
+
+    if (room.turnPhase === 'READY_TO_SHOUT') {
+      this.handleShoutProtein(room, active.id);
+      return;
+    }
+
+    if (room.turnPhase === 'DECODE_CODON') {
+      const view = this.toEnginePlayer(active);
+      const unclaimedIdx = getUnclaimedCodonIndex(view);
+      if (unclaimedIdx !== null) {
+        const bases = getCodonBasesAt(view, unclaimedIdx);
+        const entry = bases ? decodeCodon(bases) : null;
+        if (entry) {
+          active.beads.push(entry.id);
+          active.stats.decodeCorrect += 1;
+          if (active.beads.length >= active.strip.codons.length) {
+            room.turnPhase = 'READY_TO_SHOUT';
+            this.handleShoutProtein(room, active.id);
+            return;
+          }
+        }
+      }
+    }
+
+    if (room.turnPhase === 'START_TURN') {
+      const { drawn, nextDrawPile, nextDiscardPile } = drawCardsWithReshuffle(
+        room.drawPile,
+        room.discardPile,
+        1,
+      );
+      active.hand.push(...drawn);
+      room.drawPile = nextDrawPile;
+      room.discardPile = nextDiscardPile;
+    }
+
+    let discarded = false;
+    if (active.hand.length > 3) {
+      const worst = chooseLeastUsefulCard(this.toEnginePlayer(active), active.hand);
+      if (worst) {
+        active.hand = active.hand.filter((c) => c.id !== worst.id);
+        room.discardPile.push(worst);
+        discarded = true;
+      }
+    }
+
+    this.pushLog(
+      room,
+      active.name,
+      `Turn timer expired — auto-completed turn${discarded ? ' and discarded 1 card' : ''}.`,
+    );
+    this.advanceTurn(room, discarded ? 'discard' : undefined);
   }
 
   private scheduleBotIfNeeded(room: Room) {
@@ -1046,10 +1295,19 @@ export class RoomManager {
     }
 
     if (room.turnPhase === 'PLAY_PHASE') {
-      const decision = chooseBotPlayCard(botView, allViews, room.basePlayedThisTurn);
+      const decision = chooseBotPlayCard(
+        botView,
+        allViews,
+        room.basePlayedThisTurn,
+        room.discardPile,
+      );
       if (decision) {
         if (decision.type === 'BASE') {
           this.handlePlayBase(room, null, decision.card.id);
+          return;
+        }
+        if (decision.type === 'REPAIR_ENZYME') {
+          this.handlePlayRepairEnzyme(room, null, decision.card.id);
           return;
         }
         if (decision.type === 'FRAMESHIFT') {
@@ -1098,6 +1356,7 @@ export class RoomManager {
       hand: sp.hand,
       placedMrna: sp.placedMrna,
       beads: sp.beads,
+      stats: sp.stats,
     };
   }
 
@@ -1141,11 +1400,13 @@ export class RoomManager {
         hand: p.id === viewerPlayerId ? p.hand : [],
         placedMrna: p.placedMrna,
         beads: p.beads,
+        stats: p.stats,
       })),
       currentPlayerIndex: room.currentPlayerIndex,
       turnNumber: room.turnNumber,
       turnPhase: room.turnPhase,
       basePlayedThisTurn: room.basePlayedThisTurn,
+      turnDeadlineMs: room.turnDeadlineMs,
       drawPileCount: room.drawPile.length,
       discardPileCount: room.discardPile.length,
       topDiscard,
@@ -1155,18 +1416,7 @@ export class RoomManager {
     };
   }
 
-  private broadcastState(
-    room: Room,
-    soundHint?:
-      | 'draw'
-      | 'discard'
-      | 'place'
-      | 'bead'
-      | 'mutation'
-      | 'mulligan'
-      | 'error'
-      | 'victory',
-  ) {
+  private broadcastState(room: Room, soundHint?: SoundHint) {
     for (const conn of this.connections.values()) {
       if (conn.roomCode === room.code && conn.playerId) {
         conn.send({
@@ -1182,6 +1432,7 @@ export class RoomManager {
     const room = this.rooms.get(code);
     if (!room) return;
     if (room.botTimer) clearTimeout(room.botTimer);
+    if (room.turnTimer) clearTimeout(room.turnTimer);
     this.rooms.delete(code);
   }
 

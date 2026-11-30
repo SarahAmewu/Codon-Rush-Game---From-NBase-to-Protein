@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react';
+import { motion } from 'motion/react';
 import {
   CODON_BY_ID,
   DNA_BASE_INFO,
@@ -23,19 +24,22 @@ export function DnaStripBoard({
   canPlaceCardNow,
   onPromptDecode,
 }: DnaStripBoardProps) {
-  const nextSlot = player.placedMrna.length < 12 ? player.placedMrna.length : null;
+  const totalBases = player.strip.dnaBases.length;
+  const totalCodons = player.strip.codons.length;
+  const nextSlot = player.placedMrna.length < totalBases ? player.placedMrna.length : null;
   const unclaimedCodonIndex = getUnclaimedCodonIndex(player);
 
   return (
-    <div className="rounded-2xl border border-[#D8CBB0] bg-[#F5F0E3] p-4 sm:p-5 text-[#1E2421] shadow-[0_12px_28px_rgba(0,0,0,0.3)]">
-      {/* Strip header row (clean unboxed metadata) */}
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-[#DCD2BA] pb-2.5">
+    <div className="rounded-2xl border border-[var(--rr-board-border)] bg-[var(--rr-board-bg)] p-4 sm:p-5 text-[var(--rr-board-text)] shadow-[0_12px_28px_rgba(0,0,0,0.22)]">
+      {/* Strip header row */}
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--rr-board-border)] pb-2.5">
         <div className="flex flex-wrap items-baseline gap-2.5">
-          <h2 className="font-display text-lg font-bold tracking-tight text-[#17221E]">
+          <h2 className="font-display text-lg font-bold tracking-tight text-[var(--rr-board-text)]">
             DNA Template Strip
           </h2>
-          <span className="text-xs font-medium text-[#54625D]">
-            {player.strip.label} · 3&prime; → 5&prime; Template · {player.placedMrna.length}/12 transcribed
+          <span className="text-xs font-medium text-[var(--rr-board-muted)] tabular-nums">
+            {player.strip.label} · 3&prime; → 5&prime; Template · {player.placedMrna.length}/
+            {totalBases} transcribed
           </span>
         </div>
 
@@ -43,7 +47,8 @@ export function DnaStripBoard({
           <div className="text-xs font-semibold text-[#1E4A3D]">
             Next DNA base:{' '}
             <span className="font-mono font-bold text-[#0F2C24]">
-              {player.strip.dnaBases[nextSlot]} ({DNA_BASE_INFO[player.strip.dnaBases[nextSlot]].fullName})
+              {player.strip.dnaBases[nextSlot]} (
+              {DNA_BASE_INFO[player.strip.dnaBases[nextSlot]].fullName})
             </span>
             {guidedHints && (
               <>
@@ -60,33 +65,40 @@ export function DnaStripBoard({
         )}
       </div>
 
-      {/* 4 Codon Groups (12 DNA bases + 12 mRNA slots below) */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 4 or 5 Codon Groups */}
+      <div
+        className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
+          totalCodons >= 5 ? 'xl:grid-cols-5 lg:grid-cols-3' : 'lg:grid-cols-4'
+        }`}
+      >
         {player.strip.codons.map((codonDna, codonIdx) => {
           const beadClaimed = player.beads[codonIdx];
           const beadInfo = beadClaimed ? CODON_BY_ID[beadClaimed] : null;
           const isAwaitingDecode = unclaimedCodonIndex === codonIdx;
           const isCurrentCodon =
-            nextSlot !== null && Math.floor(nextSlot / 3) === codonIdx && unclaimedCodonIndex === null;
+            nextSlot !== null &&
+            Math.floor(nextSlot / 3) === codonIdx &&
+            unclaimedCodonIndex === null;
+          const isLastCodon = codonIdx === totalCodons - 1;
 
           return (
             <div
               key={codonIdx}
               className={`rounded-xl border p-2.5 transition-colors ${
                 isAwaitingDecode
-                  ? 'border-[#B45309] bg-[#FEF3C7]/75'
+                  ? 'border-[#B45309] bg-[#FEF3C7]/80'
                   : beadInfo
-                    ? 'border-[#15803D]/35 bg-[#ECFDF5]/65'
+                    ? 'border-[#15803D]/35 bg-[#ECFDF5]/70'
                     : isCurrentCodon && isActiveTurn
-                      ? 'border-[#1E5647]/55 bg-[#FDFBF6]'
-                      : 'border-[#DDD3BD] bg-[#ECE5D3]/60'
+                      ? 'border-[#1E5647]/55 bg-white'
+                      : 'border-[var(--rr-board-border)] bg-black/[0.03]'
               }`}
             >
               {/* Codon header */}
               <div className="mb-2 flex items-center justify-between text-[11px]">
-                <span className="font-mono font-semibold text-[#4B5853]">
+                <span className="font-mono font-semibold text-[var(--rr-board-muted)]">
                   Codon {codonIdx + 1}
-                  {codonIdx === 0 ? ' · Start' : codonIdx === 3 ? ' · Stop' : ''}
+                  {codonIdx === 0 ? ' · Start' : isLastCodon ? ' · Stop' : ''}
                 </span>
                 {beadInfo ? (
                   <span className="inline-flex items-center gap-1 font-mono font-bold text-[#14532D]">
@@ -102,7 +114,7 @@ export function DnaStripBoard({
                     Decode →
                   </button>
                 ) : (
-                  <span className="font-mono text-[#687570]">
+                  <span className="font-mono text-[var(--rr-board-muted)] tabular-nums">
                     {Math.max(0, Math.min(3, player.placedMrna.length - codonIdx * 3))}/3
                   </span>
                 )}
@@ -135,13 +147,21 @@ export function DnaStripBoard({
                       <div
                         aria-hidden="true"
                         className={`h-2 w-0.5 rounded-full ${
-                          placedCard ? 'bg-[#15803D]' : isNextTarget ? 'bg-[#D97706]' : 'bg-[#C9BEA6]'
+                          placedCard
+                            ? 'bg-[#15803D]'
+                            : isNextTarget
+                              ? 'bg-[#D97706]'
+                              : 'bg-[#C9BEA6]'
                         }`}
                       />
 
                       {/* mRNA paired slot underneath */}
                       {placedCard ? (
-                        <div
+                        <motion.div
+                          key={placedCard.id}
+                          initial={{ scale: 0.76, y: 12, opacity: 0 }}
+                          animate={{ scale: 1, y: 0, opacity: 1 }}
+                          transition={{ type: 'spring', stiffness: 460, damping: 24 }}
                           title={`Transcribed mRNA ${placedCard.base} (${MRNA_CARD_STYLE[placedCard.base].name})`}
                           className={`flex h-12 w-full flex-col items-center justify-center rounded-lg border text-white shadow-sm ${MRNA_CARD_STYLE[placedCard.base].cardBg} ${MRNA_CARD_STYLE[placedCard.base].cardBorder}`}
                         >
@@ -149,13 +169,13 @@ export function DnaStripBoard({
                             {placedCard.base}
                           </span>
                           <span className="mt-0.5 font-mono text-[9px] opacity-90">mRNA</span>
-                        </div>
+                        </motion.div>
                       ) : (
                         <div
                           className={`flex h-12 w-full flex-col items-center justify-center rounded-lg border-2 border-dashed transition-colors ${
                             isNextTarget
                               ? 'border-[#C2410C] bg-[#FFF7ED] text-[#9A3412]'
-                              : 'border-[#C8BEA7] bg-[#E5DEC9]/45 text-[#7A847F]'
+                              : 'border-[#C8BEA7] bg-black/[0.04] text-[#6B7671]'
                           }`}
                         >
                           <span className="font-mono text-sm font-bold leading-none">

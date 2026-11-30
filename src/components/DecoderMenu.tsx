@@ -1,10 +1,11 @@
-import { CODON_MENU, DNA_TO_MRNA } from '../game/constants';
-import type { CodonEntry, DnaBase, MrnaBase } from '../game/types';
+import { DNA_TO_MRNA, getCodonMenuForDifficulty } from '../game/constants';
+import type { CodonEntry, DifficultyMode, DnaBase, MrnaBase } from '../game/types';
 
 interface DecoderMenuProps {
   pendingCodonBases: [MrnaBase, MrnaBase, MrnaBase] | null;
   onSelectAminoAcid: (entry: CodonEntry) => void;
   wrongCodonId: string | null;
+  difficulty?: DifficultyMode;
 }
 
 const PAIRING_ROWS: { dna: DnaBase; dnaName: string; mrna: MrnaBase; mrnaName: string }[] = [
@@ -18,24 +19,32 @@ export function DecoderMenu({
   pendingCodonBases,
   onSelectAminoAcid,
   wrongCodonId,
+  difficulty = 'STANDARD',
 }: DecoderMenuProps) {
   const isDecoding = pendingCodonBases !== null;
+  const codons = getCodonMenuForDifficulty(difficulty);
 
   return (
     <aside
       aria-label="Shared Mini Decoder Menu and Base-Pairing Guide"
-      className={`flex flex-col rounded-2xl border bg-[#FAF8F2] p-4 text-[#18221F] shadow-[0_12px_28px_rgba(0,0,0,0.3)] transition-colors ${
-        isDecoding ? 'border-[#D97706] ring-3 ring-[#F5D27A]/80' : 'border-[#D8CBB0]'
+      className={`flex flex-col rounded-2xl border bg-[var(--rr-board-bg)] p-4 text-[var(--rr-board-text)] shadow-[0_12px_28px_rgba(0,0,0,0.22)] transition-colors ${
+        isDecoding
+          ? 'border-[#D97706] ring-3 ring-[#F5D27A]/80'
+          : 'border-[var(--rr-board-border)]'
       }`}
     >
       {/* Header */}
-      <div className="border-b border-[#E1D8C5] pb-2.5">
+      <div className="border-b border-[var(--rr-board-border)] pb-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-base font-bold tracking-tight text-[#14201C]">
+          <h2 className="font-display text-base font-bold tracking-tight text-[var(--rr-board-text)]">
             Mini Decoder Menu
           </h2>
-          <span className="font-mono text-xs font-semibold text-[#53625C]">
-            {isDecoding ? 'Translation Active' : 'Codon Chart'}
+          <span className="font-mono text-xs font-semibold text-[var(--rr-board-muted)]">
+            {isDecoding
+              ? 'Translation Active'
+              : difficulty === 'CHALLENGE'
+                ? '8 Codons'
+                : 'Codon Chart'}
           </span>
         </div>
 
@@ -48,7 +57,7 @@ export function DecoderMenu({
             below to snap the Amino Acid bead onto your string.
           </p>
         ) : (
-          <p className="mt-1 text-xs text-[#54635E]">
+          <p className="mt-1 text-xs text-[var(--rr-board-muted)]">
             Complete 3 mRNA cards in a codon to unlock Translation here.
           </p>
         )}
@@ -56,7 +65,7 @@ export function DecoderMenu({
 
       {/* Codon table rows */}
       <div className="mt-3 space-y-1.5">
-        {CODON_MENU.map((entry) => {
+        {codons.map((entry) => {
           const isShaking = wrongCodonId === entry.id;
           return (
             <button

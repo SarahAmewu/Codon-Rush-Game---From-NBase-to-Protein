@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeftRight, Scissors } from 'lucide-react';
+import { ArrowLeftRight, Scissors, ShieldCheck } from 'lucide-react';
 import { ASSETS, MRNA_CARD_STYLE, MUTATION_INFO } from '../game/constants';
 import type { GameCard } from '../game/types';
 
@@ -151,9 +151,22 @@ export function MrnaCard({
     );
   }
 
-  // Mutation Action Card
+  // Mutation or Proofread Repair Action Card
   const mut = MUTATION_INFO[card.mutation];
-  const Icon = card.mutation === 'POINT_MUTATION' ? ArrowLeftRight : Scissors;
+  const isRepair = card.mutation === 'REPAIR_ENZYME';
+  const Icon =
+    card.mutation === 'POINT_MUTATION'
+      ? ArrowLeftRight
+      : card.mutation === 'FRAMESHIFT'
+        ? Scissors
+        : ShieldCheck;
+
+  const shortBlurb =
+    card.mutation === 'POINT_MUTATION'
+      ? 'Swap 1 card with opponent'
+      : card.mutation === 'FRAMESHIFT'
+        ? 'Discard 1 partial codon'
+        : 'Blocks Mutation · Recover Base';
 
   return (
     <button
@@ -161,7 +174,7 @@ export function MrnaCard({
       data-sfx="custom"
       onClick={onClick}
       disabled={disabled && !onClick}
-      aria-label={`Mutation card: ${mut.title}. ${mut.description}`}
+      aria-label={`${isRepair ? 'Repair' : 'Mutation'} card: ${mut.title}. ${mut.description}`}
       className={`group relative flex flex-col text-left bg-[#FAF8F2] border-2 border-[#E5DEC9] select-none ${dimensions} ${interactiveClasses} ${stateClasses} ${opacityClass} ${
         isShaking ? 'animate-shake' : ''
       }`}
@@ -171,7 +184,9 @@ export function MrnaCard({
       >
         <div className="flex items-center justify-between leading-none">
           <Icon className="h-3.5 w-3.5 text-white/95" aria-hidden="true" />
-          <span className="font-mono text-[10px] font-semibold text-white/90">Action</span>
+          <span className="font-mono text-[10px] font-semibold text-white/90">
+            {isRepair ? 'Shield' : 'Action'}
+          </span>
         </div>
 
         <div className="my-auto flex flex-col items-center text-center px-0.5">
@@ -182,18 +197,14 @@ export function MrnaCard({
             {mut.title}
           </span>
           {size === 'lg' && (
-            <span className="mt-1 text-[10px] leading-snug text-white/90">
-              {card.mutation === 'POINT_MUTATION'
-                ? 'Swap 1 card with opponent'
-                : 'Discard 1 partial codon'}
-            </span>
+            <span className="mt-1 text-[10px] leading-snug text-white/90">{shortBlurb}</span>
           )}
         </div>
 
         {size === 'lg' && (
           <div className={`rounded-md px-1.5 py-1 text-center ${mut.accentBg} ${mut.accentText}`}>
             <span className="block font-mono text-[10px] font-bold leading-tight">
-              {isDiscardMode ? 'Click to Discard' : 'Mutation Card'}
+              {isDiscardMode ? 'Click to Discard' : isRepair ? 'Repair Card' : 'Mutation Card'}
             </span>
           </div>
         )}

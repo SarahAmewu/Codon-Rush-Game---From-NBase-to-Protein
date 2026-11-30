@@ -132,7 +132,8 @@ export function MutationModal({
                       <div>
                         <div className="text-sm font-bold text-[#14201C]">{opp.name}</div>
                         <div className="text-xs text-[#54635E]">
-                          {opp.beads.length}/4 beads · {opp.handCount ?? opp.hand.length} cards in hand
+                          {opp.beads.length}/{opp.strip.codons.length} beads ·{' '}
+                          {opp.handCount ?? opp.hand.length} cards in hand
                         </div>
                       </div>
                       <div className="text-right font-mono text-xs font-semibold text-[#1E4A3D]">
