@@ -1,0 +1,139 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
+import { WebSocket, WebSocketServer } from 'ws';
+import { RoomManager } from './server/roomManager.ts';
+import type { ClientWsMessage, ServerWsMessage } from './src/game/multiplayerTypes.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT ?? 3000);
+const IS_PROD = process.env.NODE_ENV === 'production';
+
+const ALLOWED_CLIENT_TYPES = new Set<ClientWsMessage['type']>([
+  'CREATE_ROOM',
+  'JOIN_ROOM',
+  'RECONNECT_ROOM',
+  'UPDATE_SETTINGS',
+  'ADD_BOT',
+  'REMOVE_BOT',
+  'START_GAME',
+  'DRAW_CARD',
+  'MULLIGAN',
+  'PLAY_BASE',
+  'DECODE_CODON',
+  'PLAY_FRAMESHIFT',
+  'PLAY_POINT_MUTATION',
+  'END_TURN',
+  'DISCARD_CARD',
+  'SHOUT_PROTEIN',
+  'REMATCH',
+  'LEAVE_ROOM',
+  'PING',
+]);
+
+async function startServer() {
+  const app = express();
+  const server = http.createServer(app);
+  const roomManager = new RoomManager();
+
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '16kb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ status: 'ok' });
+  });
+
+  app.get('/api/rooms/:code', (req, res) => {
+    const summary = roomManager.getRoomSummary(req.params.code);
+    if (!summary.exists) {
+      res.status(404).json({ exists: false });
+      return;
+    }
+    res.json(summary);
+  });
+
+  // WebSocket server mounted on /ws/rooms sharing port 3000
+  const wss = new WebSocketServer({
+    server,
+    path: '/ws/rooms',
+    maxPayload: 16 * 1024,
+  });
+
+  wss.on('connection', (ws: WebSocket) => {
+    const connId = crypto.randomUUID();
+
+    const safeSend = (payload: ServerWsMessage) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(payload));
+      }
+    };
+
+    roomManager.registerConnection({
+      id: connId,
+      roomCode: null,
+      playerId: null,
+      send: safeSend,
+    });
+
+    ws.on('message', (raw) => {
+      try {
+        const text = typeof raw === 'string' ? raw : raw.toString('utf8');
+        const parsed = JSON.parse(text) as Partial<ClientWsMessage>;
+        if (
+          !parsed ||
+          typeof parsed !== 'object' ||
+          typeof parsed.type !== 'string' ||
+          !ALLOWED_CLIENT_TYPES.has(parsed.type as ClientWsMessage['type'])
+        ) {
+          safeSend({ type: 'ERROR', message: 'Unsupported message format.' });
+          return;
+        }
+        roomManager.handleMessage(connId, parsed as ClientWsMessage);
+      } catch {
+        safeSend({ type: 'ERROR', message: 'Invalid message payload.' });
+      }
+    });
+
+    ws.on('close', () => {
+      roomManager.unregisterConnection(connId);
+    });
+
+    ws.on('error', () => {
+      roomManager.unregisterConnection(connId);
+    });
+  });
+
+  if (!IS_PROD) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      const indexHtml = path.join(distDir, 'index.html');
+      if (fs.existsSync(indexHtml)) {
+        res.sendFile(indexHtml);
+      } else {
+        res.status(404).send('Build output not found.');
+      }
+    });
+  }
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`Ribosome Race server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

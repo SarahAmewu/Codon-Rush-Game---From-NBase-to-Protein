@@ -1,0 +1,6 @@
+{
+  "name": "Ribosome Race",
+  "description": "A tactile tabletop card game teaching DNA transcription, mRNA codon decoding, and protein synthesis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
