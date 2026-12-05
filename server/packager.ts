@@ -354,29 +354,33 @@ export function getPackageManifest(projectRoot: string): PackageManifest {
   };
 }
 
+export function createGameZipBuffer(projectRoot: string): Buffer {
+  const files = collectDistributableFiles(projectRoot);
+  const zipEntries: Array<{ name: string; data: Buffer; mtime: Date; executable: boolean }> = [];
+
+  for (const entry of files) {
+    const absPath = path.resolve(projectRoot, entry.relativePath);
+    if (!isSafeChildPath(projectRoot, absPath)) {
+      continue;
+    }
+    const stat = fs.lstatSync(absPath);
+    if (!stat.isFile() || stat.isSymbolicLink()) {
+      continue;
+    }
+    zipEntries.push({
+      name: `${ARCHIVE_ROOT_FOLDER}/${entry.relativePath}`,
+      data: fs.readFileSync(absPath),
+      mtime: stat.mtime,
+      executable: Boolean(entry.executable),
+    });
+  }
+
+  return buildZipBuffer(zipEntries);
+}
+
 export function streamGameZip(projectRoot: string, res: Response): void {
   try {
-    const files = collectDistributableFiles(projectRoot);
-    const zipEntries: Array<{ name: string; data: Buffer; mtime: Date; executable: boolean }> = [];
-
-    for (const entry of files) {
-      const absPath = path.resolve(projectRoot, entry.relativePath);
-      if (!isSafeChildPath(projectRoot, absPath)) {
-        continue;
-      }
-      const stat = fs.lstatSync(absPath);
-      if (!stat.isFile() || stat.isSymbolicLink()) {
-        continue;
-      }
-      zipEntries.push({
-        name: `${ARCHIVE_ROOT_FOLDER}/${entry.relativePath}`,
-        data: fs.readFileSync(absPath),
-        mtime: stat.mtime,
-        executable: Boolean(entry.executable),
-      });
-    }
-
-    const zipBuffer = buildZipBuffer(zipEntries);
+    const zipBuffer = createGameZipBuffer(projectRoot);
 
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${ARCHIVE_FILENAME}"`);
