@@ -65,6 +65,15 @@ export function DnaStripBoard({
         )}
       </div>
 
+      {player.strip.ghanaContext && (
+        <p className="mb-3 text-xs text-[#4C5C57]">
+          <strong className="font-semibold text-[#133830]">
+            Mission · {player.strip.proteinTitle ?? player.strip.label}:
+          </strong>{' '}
+          {player.strip.ghanaContext}
+        </p>
+      )}
+
       {/* 4 or 5 Codon Groups */}
       <div
         className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${

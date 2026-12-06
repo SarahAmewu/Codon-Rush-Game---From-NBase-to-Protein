@@ -38,6 +38,9 @@ export const ARCHIVE_FILENAME = 'ribosome-race-pc-package.zip';
 const ALLOWED_ROOT_FILES: ReadonlyArray<string> = [
   'README.md',
   'TROUBLESHOOTING.md',
+  'Ribosome_Race_Physical_Game_Guide.docx',
+  'Ribosome_Race_Physical_Game_Guide.pdf',
+  'Ribosome_Race_Printable_Kit.pdf',
   'start-windows.bat',
   'start-mac-linux.sh',
   'package.json',
@@ -188,7 +191,13 @@ function classifyFile(relativePath: string): PackagedFileEntry['category'] {
   ) {
     return 'launchers';
   }
-  if (relativePath === 'README.md' || relativePath === 'TROUBLESHOOTING.md') {
+  if (
+    relativePath === 'README.md' ||
+    relativePath === 'TROUBLESHOOTING.md' ||
+    relativePath === 'Ribosome_Race_Physical_Game_Guide.docx' ||
+    relativePath === 'Ribosome_Race_Physical_Game_Guide.pdf' ||
+    relativePath === 'Ribosome_Race_Printable_Kit.pdf'
+  ) {
     return 'docs';
   }
   if (relativePath === 'server.ts' || relativePath.startsWith('server/')) {

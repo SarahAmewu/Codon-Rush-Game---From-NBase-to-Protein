@@ -93,29 +93,41 @@ export function DownloadPackageModal({ isOpen, onClose }: DownloadPackageModalPr
 
   if (!isOpen) return null;
 
-  const handleDownloadZip = async () => {
+  const downloadBinary = async (
+    url: string,
+    filename: string,
+    expectedTypeFragment: string,
+  ) => {
     setDownloading(true);
     setError(null);
     try {
-      const response = await fetch('/api/package/download');
-      if (!response.ok) {
-        throw new Error('Could not generate the ZIP package.');
+      const response = await fetch(url, { credentials: 'same-origin' });
+      const contentType = response.headers.get('content-type') ?? '';
+      if (!response.ok || !contentType.includes(expectedTypeFragment)) {
+        throw new Error(`Could not download ${filename}. Please try again.`);
       }
       const blob = await response.blob();
       const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = blobUrl;
-      link.download = manifest?.archiveFilename ?? 'ribosome-race-pc-package.zip';
+      link.download = filename;
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Download failed. Please try again.');
     } finally {
       setDownloading(false);
     }
   };
+
+  const handleDownloadZip = () =>
+    downloadBinary(
+      '/api/package/download',
+      manifest?.archiveFilename ?? 'ribosome-race-pc-package.zip',
+      'application/zip',
+    );
 
   const handleCopyGit = async () => {
     try {
@@ -239,6 +251,51 @@ export function DownloadPackageModal({ isOpen, onClose }: DownloadPackageModalPr
               <Download className="h-4 w-4" aria-hidden="true" />
               {downloading ? 'Building ZIP...' : 'Download ZIP'}
             </button>
+          </div>
+
+          {/* Physical Edition Game Guide (Word & PDF) */}
+          <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-[#DFD5BE] bg-white p-4 sm:flex-row sm:items-center">
+            <div>
+              <div className="font-display text-sm font-bold text-[#14201C]">
+                Physical Edition Game Guide (Word &amp; PDF)
+              </div>
+              <p className="mt-0.5 text-xs text-[#4C5C57]">
+                Non-technical manual with every card, exact deck counts, DNA strips, rules, and
+                UNO-style box specs.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={downloading}
+                onClick={() =>
+                  void downloadBinary(
+                    '/api/guide/docx',
+                    'Ribosome_Race_Physical_Game_Guide.docx',
+                    'wordprocessingml',
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#133830] bg-[#FAF6EC] px-3.5 py-2 text-xs font-bold text-[#133830] hover:bg-[#EFE8D6] disabled:opacity-55 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Word (.docx)
+              </button>
+              <button
+                type="button"
+                disabled={downloading}
+                onClick={() =>
+                  void downloadBinary(
+                    '/api/guide/pdf',
+                    'Ribosome_Race_Physical_Game_Guide.pdf',
+                    'application/pdf',
+                  )
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#EAB308] px-3.5 py-2 text-xs font-extrabold text-[#1E1A08] hover:bg-[#FACC15] disabled:opacity-55 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                PDF (.pdf)
+              </button>
+            </div>
           </div>
 
           {/* Organized Contents Preview */}

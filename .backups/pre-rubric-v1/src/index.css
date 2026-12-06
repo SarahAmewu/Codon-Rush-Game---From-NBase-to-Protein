@@ -1,0 +1,202 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* ============================================================
+   RIBOSOME RACE VISUAL THEMES
+   All themes enforce WCAG AA contrast on surfaces & controls.
+   ============================================================ */
+
+:root,
+[data-theme="felt"] {
+  --rr-bg: #0d2622;
+  --rr-bg-elevated: #091d1a;
+  --rr-header-bg: rgba(9, 29, 26, 0.92);
+  --rr-surface: rgba(16, 46, 40, 0.92);
+  --rr-surface-subtle: rgba(13, 38, 34, 0.72);
+  --rr-border: rgba(255, 255, 255, 0.14);
+  --rr-text: #f8f6f0;
+  --rr-text-muted: #b6d1ca;
+  --rr-accent: #eab308;
+  --rr-accent-hover: #facc15;
+  --rr-accent-text: #111827;
+  --rr-board-bg: #faf8f2;
+  --rr-board-border: #d6cfc0;
+  --rr-board-text: #161816;
+  --rr-board-muted: #4b554e;
+  --rr-cord: #a68b67;
+  --rr-bead-empty-bg: rgba(13, 38, 34, 0.85);
+  --rr-bead-empty-border: rgba(255, 255, 255, 0.28);
+  --rr-bead-empty-text: #9bc0b6;
+}
+
+[data-theme="molecular"] {
+  --rr-bg: #071326;
+  --rr-bg-elevated: #050d1b;
+  --rr-header-bg: rgba(6, 17, 35, 0.93);
+  --rr-surface: rgba(13, 30, 58, 0.92);
+  --rr-surface-subtle: rgba(10, 23, 45, 0.78);
+  --rr-border: rgba(56, 189, 248, 0.24);
+  --rr-text: #eef8ff;
+  --rr-text-muted: #9fd0ec;
+  --rr-accent: #22d3ee;
+  --rr-accent-hover: #67e8f9;
+  --rr-accent-text: #04202c;
+  --rr-board-bg: #f1f7fc;
+  --rr-board-border: #b8d3e8;
+  --rr-board-text: #0b192c;
+  --rr-board-muted: #3d5673;
+  --rr-cord: #38bdf8;
+  --rr-bead-empty-bg: rgba(7, 19, 38, 0.9);
+  --rr-bead-empty-border: rgba(56, 189, 248, 0.38);
+  --rr-bead-empty-text: #7dd3fc;
+}
+
+[data-theme="lab"] {
+  --rr-bg: #f1eee7;
+  --rr-bg-elevated: #e5e0d4;
+  --rr-header-bg: rgba(250, 248, 243, 0.96);
+  --rr-surface: #ffffff;
+  --rr-surface-subtle: #f7f4ec;
+  --rr-border: #cdc4b2;
+  --rr-text: #18201c;
+  --rr-text-muted: #4b5a53;
+  --rr-accent: #15803d;
+  --rr-accent-hover: #166534;
+  --rr-accent-text: #ffffff;
+  --rr-board-bg: #ffffff;
+  --rr-board-border: #c5bba7;
+  --rr-board-text: #161c19;
+  --rr-board-muted: #4b5a53;
+  --rr-cord: #8c7a62;
+  --rr-bead-empty-bg: #efeae0;
+  --rr-bead-empty-border: #b4a78f;
+  --rr-bead-empty-text: #5a5245;
+}
+
+[data-theme="helix"] {
+  --rr-bg: #13151d;
+  --rr-bg-elevated: #0d0f15;
+  --rr-header-bg: rgba(13, 15, 21, 0.94);
+  --rr-surface: rgba(25, 29, 41, 0.94);
+  --rr-surface-subtle: rgba(20, 23, 33, 0.84);
+  --rr-border: rgba(212, 168, 83, 0.25);
+  --rr-text: #f5f1e6;
+  --rr-text-muted: #c2b8a3;
+  --rr-accent: #d4a853;
+  --rr-accent-hover: #e4bd6d;
+  --rr-accent-text: #14120c;
+  --rr-board-bg: #f9f5eb;
+  --rr-board-border: #d5c7a8;
+  --rr-board-text: #181612;
+  --rr-board-muted: #574f40;
+  --rr-cord: #c49c4f;
+  --rr-bead-empty-bg: rgba(19, 21, 29, 0.92);
+  --rr-bead-empty-border: rgba(212, 168, 83, 0.35);
+  --rr-bead-empty-text: #d4c49e;
+}
+
+@layer base {
+  html,
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--rr-bg);
+    color: var(--rr-text);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lab notebook subtle dot-grid background for Biochem Bench theme */
+.rr-lab-grid {
+  background-image: radial-gradient(rgba(24, 32, 28, 0.13) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* Midnight Helix subtle drafting grid */
+.rr-helix-grid {
+  background-image:
+    linear-gradient(to right, rgba(212, 168, 83, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(212, 168, 83, 0.05) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+@keyframes gentle-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+.animate-shake {
+  animation: gentle-shake 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake {
+    animation: none;
+  }
+}
+
+/* Clean classroom printout styling for PrintableKitModal */
+@media print {
+  @page {
+    margin: 0.5in;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .printable-kit-overlay {
+    position: static !important;
+    inset: auto !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .printable-kit-sheet {
+    max-width: 100% !important;
+    max-height: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

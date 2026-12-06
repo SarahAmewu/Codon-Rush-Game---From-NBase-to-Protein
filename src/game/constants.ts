@@ -178,7 +178,8 @@ export const MUTATION_INFO: Record<
     title: 'Point Mutation',
     shortTitle: 'Point Swap',
     description: 'Swap 1 card from your hand with 1 hidden card from an opponent.',
-    biologyNote: 'A single-nucleotide substitution changes one base in a sequence.',
+    biologyNote:
+      'A single-base substitution changes one letter—just like the beta-globin point mutation behind Sickle Cell in Ghana.',
     cardBg: 'bg-[#6B21A8]',
     cardBorder: 'border-[#581C87]',
     accentBg: 'bg-[#FAF5FF]',
@@ -335,7 +336,10 @@ export const CODON_BY_SEQUENCE: Record<string, CodonEntry> = ALL_CODONS.reduce(
 export const DNA_STRIPS: DnaStripDefinition[] = [
   {
     id: 1,
-    label: 'Template Strip 1',
+    label: 'Strip 1 · Healthy Hemoglobin',
+    proteinTitle: 'Healthy Hemoglobin (HbA)',
+    ghanaContext:
+      'Carries oxygen in red blood cells. In Ghana, Sickle Cell happens from a single Point Mutation in this gene!',
     codons: [
       ['T', 'A', 'C'],
       ['G', 'G', 'A'],
@@ -347,7 +351,10 @@ export const DNA_STRIPS: DnaStripDefinition[] = [
   },
   {
     id: 2,
-    label: 'Template Strip 2',
+    label: 'Strip 2 · Pawpaw Papain',
+    proteinTitle: 'Pawpaw Papain Enzyme',
+    ghanaContext:
+      'Natural enzyme found in Ghanaian pawpaw fruit that tenderizes meat and helps digest proteins.',
     codons: [
       ['T', 'A', 'C'],
       ['C', 'A', 'T'],
@@ -359,7 +366,10 @@ export const DNA_STRIPS: DnaStripDefinition[] = [
   },
   {
     id: 3,
-    label: 'Template Strip 3',
+    label: 'Strip 3 · Growth & Muscle',
+    proteinTitle: 'Muscle Growth Protein',
+    ghanaContext:
+      'Built from amino acids like Lysine found in everyday Ghanaian meals such as waakye, beans, and fish.',
     codons: [
       ['T', 'A', 'C'],
       ['T', 'T', 'T'],
@@ -371,7 +381,10 @@ export const DNA_STRIPS: DnaStripDefinition[] = [
   },
   {
     id: 4,
-    label: 'Template Strip 4',
+    label: 'Strip 4 · Collagen Repair',
+    proteinTitle: 'Collagen Skin & Joint Fiber',
+    ghanaContext:
+      'Proline-rich structural protein that heals cuts and keeps skin, bones, and joints strong.',
     codons: [
       ['T', 'A', 'C'],
       ['G', 'G', 'A'],
@@ -386,7 +399,10 @@ export const DNA_STRIPS: DnaStripDefinition[] = [
 export const CHALLENGE_DNA_STRIPS: DnaStripDefinition[] = [
   {
     id: 101,
-    label: 'Challenge Strip A (15-Base)',
+    label: 'SHS Strip A · Hemoglobin Beta',
+    proteinTitle: 'Hemoglobin Beta-Chain (SHS)',
+    ghanaContext:
+      'Models the oxygen-carrying beta-globin protein studied in Ghanaian Sickle Cell screening clinics.',
     codons: [
       ['T', 'A', 'C'],
       ['G', 'G', 'A'],
@@ -399,7 +415,10 @@ export const CHALLENGE_DNA_STRIPS: DnaStripDefinition[] = [
   },
   {
     id: 102,
-    label: 'Challenge Strip B (15-Base)',
+    label: 'SHS Strip B · Papain Active Site',
+    proteinTitle: 'Pawpaw Papain Active Site (SHS)',
+    ghanaContext:
+      'Protease enzyme from Ghanaian pawpaw latex used in food biochemistry and wound-care research.',
     codons: [
       ['T', 'A', 'C'],
       ['C', 'A', 'T'],
@@ -412,7 +431,10 @@ export const CHALLENGE_DNA_STRIPS: DnaStripDefinition[] = [
   },
   {
     id: 103,
-    label: 'Challenge Strip C (15-Base)',
+    label: 'SHS Strip C · Immune Antibody',
+    proteinTitle: 'Antimalarial Antibody (SHS)',
+    ghanaContext:
+      'Protective immune protein researched in Ghana to defend red blood cells against malaria parasites.',
     codons: [
       ['T', 'A', 'C'],
       ['T', 'T', 'T'],
@@ -425,7 +447,10 @@ export const CHALLENGE_DNA_STRIPS: DnaStripDefinition[] = [
   },
   {
     id: 104,
-    label: 'Challenge Strip D (15-Base)',
+    label: 'SHS Strip D · Insulin Chain',
+    proteinTitle: 'Insulin Hormone Chain (SHS)',
+    ghanaContext:
+      'Key blood-sugar hormone produced via recombinant DNA technology for diabetes clinics across Ghana.',
     codons: [
       ['T', 'A', 'C'],
       ['C', 'C', 'G'],

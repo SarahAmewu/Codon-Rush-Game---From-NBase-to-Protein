@@ -49,6 +49,8 @@ export interface CodonEntry {
 export interface DnaStripDefinition {
   id: number;
   label: string;
+  proteinTitle?: string;
+  ghanaContext?: string;
   codons: [DnaBase, DnaBase, DnaBase][];
   dnaBases: DnaBase[];
   expectedProtein: AminoAcidId[];

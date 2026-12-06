@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, Dna, Printer, Scissors, X } from 'lucide-react';
+import { BookOpen, ClipboardCheck, Dna, Download, Printer, Scissors, X } from 'lucide-react';
 import {
   ALL_CODONS,
   CHALLENGE_DNA_STRIPS,
@@ -7,6 +7,12 @@ import {
   MRNA_CARD_STYLE,
   MUTATION_INFO,
 } from '../game/constants';
+import {
+  FACILITATOR_GUIDE_DATA,
+  LEARNING_CHECK_QUESTIONS,
+  MEASURABLE_LEARNING_OUTCOMES,
+  SAMPLE_TURN_STEPS,
+} from '../game/outreachData';
 import type { MrnaBase } from '../game/types';
 
 interface PrintableKitModalProps {
@@ -14,7 +20,7 @@ interface PrintableKitModalProps {
   onClose: () => void;
 }
 
-type KitTab = 'strips' | 'cards' | 'qa';
+type KitTab = 'strips' | 'cards' | 'facilitator' | 'qa';
 
 const CLASSROOM_QA = [
   {
@@ -52,11 +58,39 @@ const PRINT_BASES: { base: MrnaBase; standardQty: number; challengeQty: number }
 
 export function PrintableKitModal({ isOpen, onClose }: PrintableKitModalProps) {
   const [tab, setTab] = useState<KitTab>('strips');
+  const [busyKey, setBusyKey] = useState<'kit' | 'pdf' | 'docx' | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
-  const handlePrint = () => {
-    window.print();
+  const triggerDownload = async (
+    key: 'kit' | 'pdf' | 'docx',
+    url: string,
+    filename: string,
+    expectedTypeFragment: string,
+  ) => {
+    setBusyKey(key);
+    setDownloadError(null);
+    try {
+      const response = await fetch(url, { credentials: 'same-origin' });
+      const contentType = response.headers.get('content-type') ?? '';
+      if (!response.ok || !contentType.includes(expectedTypeFragment)) {
+        throw new Error(`Could not download ${filename}. Please try again.`);
+      }
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+    } catch (err: unknown) {
+      setDownloadError(err instanceof Error ? err.message : 'Download failed. Please try again.');
+    } finally {
+      setBusyKey(null);
+    }
   };
 
   return (
@@ -78,14 +112,54 @@ export function PrintableKitModal({ isOpen, onClose }: PrintableKitModalProps) {
             </h2>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handlePrint}
-              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] text-[#111827] text-xs font-bold transition cursor-pointer"
+              disabled={busyKey !== null}
+              onClick={() =>
+                void triggerDownload(
+                  'docx',
+                  '/api/guide/docx',
+                  'Ribosome_Race_Physical_Game_Guide.docx',
+                  'wordprocessingml',
+                )
+              }
+              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 disabled:opacity-55 text-[#FAF8F2] text-xs font-bold transition cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {busyKey === 'docx' ? 'Saving...' : 'Word (.docx)'}
+            </button>
+            <button
+              type="button"
+              disabled={busyKey !== null}
+              onClick={() =>
+                void triggerDownload(
+                  'pdf',
+                  '/api/guide/pdf',
+                  'Ribosome_Race_Physical_Game_Guide.pdf',
+                  'application/pdf',
+                )
+              }
+              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 disabled:opacity-55 text-[#FAF8F2] text-xs font-bold transition cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              {busyKey === 'pdf' ? 'Saving...' : 'Guide PDF'}
+            </button>
+            <button
+              type="button"
+              disabled={busyKey !== null}
+              onClick={() =>
+                void triggerDownload(
+                  'kit',
+                  '/api/printable-kit/pdf',
+                  'Ribosome_Race_Printable_Kit.pdf',
+                  'application/pdf',
+                )
+              }
+              className="whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#EAB308] hover:bg-[#FACC15] disabled:opacity-55 text-[#111827] text-xs font-bold transition cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              Print / Save PDF
+              {busyKey === 'kit' ? 'Creating PDF...' : 'Print / Save PDF'}
             </button>
             <button
               type="button"
@@ -98,13 +172,23 @@ export function PrintableKitModal({ isOpen, onClose }: PrintableKitModalProps) {
           </div>
         </div>
 
+        {downloadError && (
+          <div
+            role="alert"
+            className="no-print mx-6 mt-3 rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-900"
+          >
+            {downloadError}
+          </div>
+        )}
+
         {/* Tabs */}
         <div className="no-print px-6 pt-3 pb-2 bg-[#EFECE3] border-b border-[#D6CFC0] flex flex-wrap items-center gap-2">
           {(
             [
               { id: 'strips', label: 'DNA Strips & Decoder', icon: Dna },
               { id: 'cards', label: 'Cut-Out Card Sheet', icon: Scissors },
-              { id: 'qa', label: 'Presentation Q&A Sheet', icon: BookOpen },
+              { id: 'facilitator', label: 'Facilitator & Check', icon: ClipboardCheck },
+              { id: 'qa', label: 'Presentation Q&A', icon: BookOpen },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -153,12 +237,17 @@ export function PrintableKitModal({ isOpen, onClose }: PrintableKitModalProps) {
                       key={strip.id}
                       className="rounded-xl border-2 border-dashed border-[#A89F8D] bg-white p-3.5"
                     >
-                      <div className="flex items-center justify-between text-xs font-bold mb-2">
+                      <div className="flex items-center justify-between text-xs font-bold mb-1 gap-2">
                         <span>{strip.label}</span>
                         <span className="font-mono text-[#4B554E]">
                           {strip.expectedProtein.join(' – ')}
                         </span>
                       </div>
+                      {strip.proteinTitle && (
+                        <p className="text-[11px] font-semibold text-[#15803D] mb-2">
+                          Ghana Mission: {strip.proteinTitle}
+                        </p>
+                      )}
                       <div className="grid grid-cols-4 gap-1.5">
                         {strip.codons.map((codon, idx) => (
                           <div
@@ -181,7 +270,7 @@ export function PrintableKitModal({ isOpen, onClose }: PrintableKitModalProps) {
 
               <section className="print-avoid-break">
                 <h3 className="text-base font-display font-bold mb-2">
-                  Challenge Mode DNA Template Strips (15 Bases · 5 Codons)
+                  SHS Challenge DNA Template Strips (15 Bases · 5 Codons)
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {CHALLENGE_DNA_STRIPS.map((strip) => (
@@ -189,12 +278,17 @@ export function PrintableKitModal({ isOpen, onClose }: PrintableKitModalProps) {
                       key={strip.id}
                       className="rounded-xl border-2 border-dashed border-[#A89F8D] bg-white p-3.5"
                     >
-                      <div className="flex items-center justify-between text-xs font-bold mb-2 gap-2">
+                      <div className="flex items-center justify-between text-xs font-bold mb-1 gap-2">
                         <span>{strip.label}</span>
                         <span className="font-mono text-[11px] text-[#4B554E]">
                           {strip.expectedProtein.join('–')}
                         </span>
                       </div>
+                      {strip.proteinTitle && (
+                        <p className="text-[11px] font-semibold text-[#15803D] mb-2">
+                          Ghana Mission: {strip.proteinTitle}
+                        </p>
+                      )}
                       <div className="grid grid-cols-5 gap-1">
                         {strip.codons.map((codon, idx) => (
                           <div
@@ -324,6 +418,143 @@ export function PrintableKitModal({ isOpen, onClose }: PrintableKitModalProps) {
                 </div>
               </section>
             </>
+          )}
+
+          {tab === 'facilitator' && (
+            <div className="space-y-5">
+              <div className="rounded-xl bg-[#EFECE3] border border-[#D6CFC0] p-4">
+                <h3 className="text-base font-display font-bold">
+                  Ghana Outreach Facilitator Guide &amp; Learning Check Answer Key
+                </h3>
+                <p className="text-xs text-[#4B554E] mt-1">
+                  Ready for Academic City Open Days, Parents&apos; Evenings, and JHS/SHS school
+                  visits. Included automatically when you click <strong>Print / Save PDF</strong>.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl border border-[#D6CFC0] bg-white p-3.5 space-y-1.5">
+                  <p className="font-mono uppercase tracking-[0.12em] text-[#15803D] font-bold">
+                    Session Logistics
+                  </p>
+                  <p>
+                    <strong>Audience:</strong> {FACILITATOR_GUIDE_DATA.targetAudience}
+                  </p>
+                  <p>
+                    <strong>Players:</strong> {FACILITATOR_GUIDE_DATA.players}
+                  </p>
+                  <p>
+                    <strong>Play Time:</strong> {FACILITATOR_GUIDE_DATA.roundTime}
+                  </p>
+                  <p>
+                    <strong>Reset Time:</strong> {FACILITATOR_GUIDE_DATA.resetTime}
+                  </p>
+                  <p>
+                    <strong>Equipment / Internet:</strong> {FACILITATOR_GUIDE_DATA.equipmentNeeds}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-[#D6CFC0] bg-white p-3.5 space-y-2">
+                  <p className="font-mono uppercase tracking-[0.12em] text-[#15803D] font-bold">
+                    Measurable Learning Outcomes
+                  </p>
+                  <ul className="space-y-1.5">
+                    {MEASURABLE_LEARNING_OUTCOMES.map((item, idx) => (
+                      <li key={idx}>
+                        <strong className="text-[#12332D]">{item.level}:</strong> {item.text}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <section>
+                <h4 className="text-sm font-display font-bold mb-2">JHS vs SHS Age Adaptations</h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  {FACILITATOR_GUIDE_DATA.ageAdaptations.map((adapt) => (
+                    <div
+                      key={adapt.tier}
+                      className="rounded-xl border border-[#D6CFC0] bg-white p-3.5"
+                    >
+                      <p className="font-bold text-[#12332D]">{adapt.tier}</p>
+                      <p className="text-[#3D4741] mt-1">{adapt.summary}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section>
+                <h4 className="text-sm font-display font-bold mb-2">
+                  Sample First Turn (Ama&apos;s Turn)
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                  {SAMPLE_TURN_STEPS.map((s) => (
+                    <div key={s.step} className="rounded-xl border border-[#D6CFC0] bg-white p-3">
+                      <p className="font-mono font-bold text-[#15803D]">{s.step}</p>
+                      <p className="font-semibold text-[#161816] mt-0.5">{s.actor}</p>
+                      <p className="text-[#3D4741] mt-1">{s.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section>
+                <h4 className="text-sm font-display font-bold mb-2">
+                  Estimated Physical Kit Cost in Ghana Cedis (GHS)
+                </h4>
+                <div className="rounded-xl border border-[#D6CFC0] bg-white overflow-hidden">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#EFECE3] text-[#4B554E] font-mono uppercase">
+                      <tr>
+                        <th className="py-2 px-3">Kit Item</th>
+                        <th className="py-2 px-3 text-right">Est. Cost (GHS)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#ECE7DC]">
+                      {FACILITATOR_GUIDE_DATA.estimatedCostGhs.map((row, idx) => {
+                        const isTotal = idx === FACILITATOR_GUIDE_DATA.estimatedCostGhs.length - 1;
+                        return (
+                          <tr key={row.item} className={isTotal ? 'bg-[#F5F1E6] font-bold' : ''}>
+                            <td className="py-1.5 px-3">{row.item}</td>
+                            <td className="py-1.5 px-3 text-right font-mono">{row.cost}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <section>
+                <h4 className="text-sm font-display font-bold mb-2">
+                  Quick Learning Check &amp; Expected Answers
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  {LEARNING_CHECK_QUESTIONS.map((q, idx) => (
+                    <div key={q.id} className="rounded-xl border border-[#D6CFC0] bg-white p-3.5">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#15803D] font-bold">
+                        Check {idx + 1} · {q.level}
+                      </p>
+                      <p className="font-bold text-[#161816] mt-0.5">{q.question}</p>
+                      <p className="mt-1.5 text-[#12332D]">
+                        <strong>Expected Answer:</strong> {q.expectedAnswer}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              <section className="rounded-xl border border-[#D6CFC0] bg-white p-3.5 text-xs">
+                <p className="font-mono uppercase tracking-[0.12em] text-[#15803D] font-bold mb-1.5">
+                  Scientific Sources
+                </p>
+                <ul className="list-disc pl-4 space-y-1 text-[#3D4741]">
+                  {FACILITATOR_GUIDE_DATA.scientificSources.map((src) => (
+                    <li key={src}>{src}</li>
+                  ))}
+                </ul>
+              </section>
+            </div>
           )}
 
           {tab === 'qa' && (

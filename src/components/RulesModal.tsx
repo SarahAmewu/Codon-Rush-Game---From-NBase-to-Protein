@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Printer, X } from 'lucide-react';
 import { ALL_CODONS, CHALLENGE_DNA_STRIPS, DNA_STRIPS, MUTATION_INFO } from '../game/constants';
+import { SAMPLE_TURN_STEPS } from '../game/outreachData';
 
 interface RulesModalProps {
   open: boolean;
@@ -78,13 +79,20 @@ export function RulesModal({ open, onClose, onOpenPrintableKit }: RulesModalProp
           {tab === 'turn' && (
             <div className="space-y-4">
               <div>
-                <h3 className="font-display text-base font-bold text-[#14201C]">Objective</h3>
+                <h3 className="font-display text-base font-bold text-[#14201C]">
+                  Goal, Who Goes First &amp; Reset
+                </h3>
                 <p className="mt-1 text-sm text-[#3F4E49]">
-                  Transcribe every base on your DNA strip from left to right using mRNA cards (12
-                  bases / 4 codons in <strong>Standard Mode</strong>, or 15 bases / 5 codons in{' '}
-                  <strong>Challenge Mode</strong>), decode each three-base codon on the Mini Decoder
-                  Menu, and link all Amino Acid beads ending with the Red STOP bead. First to finish
-                  shouts <strong>PROTEIN!</strong> and wins.
+                  <strong>Goal:</strong> Transcribe every base on your Ghanaian protein DNA strip
+                  from left to right (12 bases / 4 codons in <strong>JHS Standard Mode</strong>, or
+                  15 bases / 5 codons in <strong>SHS Challenge Mode</strong>), decode each 3-base
+                  codon on the Mini Decoder Menu, and snap all Amino Acid beads ending with the Red
+                  STOP bead. First to finish shouts <strong>PROTEIN!</strong> and wins.
+                </p>
+                <p className="mt-1.5 text-xs text-[#54635E]">
+                  <strong>Who goes first:</strong> Player 1 starts (or youngest player at a physical
+                  table) and play moves clockwise. <strong>Reset:</strong> Tap{' '}
+                  <em>Play Again (Reset)</em> or <em>New Deal</em> to reset in under 5 seconds.
                 </p>
               </div>
 
@@ -94,10 +102,9 @@ export function RulesModal({ open, onClose, onOpenPrintableKit }: RulesModalProp
                     Step 1 · Draw 1 Card (or Mulligan)
                   </div>
                   <p className="mt-0.5 text-sm text-[#3F4E49]">
-                    Click the face-down mRNA Draw Deck to pick 1 card (typically bringing your hand
-                    to 4 cards). If your entire hand is useless for your upcoming bases, spend your
-                    whole turn on a <strong>Mulligan</strong>: discard your hand and draw 3 fresh
-                    cards.
+                    Click the face-down mRNA Draw Deck to pick 1 card (bringing your hand to 4
+                    cards). If your entire hand is unhelpful for your upcoming bases, spend your
+                    turn on a <strong>Mulligan</strong>: discard your hand and draw 3 fresh cards.
                   </p>
                 </div>
 
@@ -123,6 +130,22 @@ export function RulesModal({ open, onClose, onOpenPrintableKit }: RulesModalProp
                     card face-up into the Discard Pile so you end with 3 cards. When the draw pile
                     runs empty, the Discard Pile automatically shuffles back in.
                   </p>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#C6D8D1] bg-[#EEF6F3] p-3.5">
+                <div className="font-display text-sm font-bold text-[#133830]">
+                  One Sample Turn (Ama&apos;s Opening Turn)
+                </div>
+                <div className="mt-2 space-y-1.5 text-xs text-[#2B3D37]">
+                  {SAMPLE_TURN_STEPS.map((s) => (
+                    <p key={s.step}>
+                      <strong className="font-mono text-[#133830]">
+                        {s.step} ({s.actor}):
+                      </strong>{' '}
+                      {s.detail}
+                    </p>
+                  ))}
                 </div>
               </div>
             </div>

@@ -7,6 +7,7 @@ import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 import { RoomManager } from './server/roomManager.ts';
 import { getPackageManifest, streamGameZip } from './server/packager.ts';
+import { buildPhysicalGuidePdfBytes, buildPrintableKitPdfBytes } from './server/pdfBuilder.ts';
 import { GEMINI_MODEL, isGeminiConfigured } from './server/gemini.ts';
 import type { ClientWsMessage, ServerWsMessage } from './src/game/multiplayerTypes.ts';
 
@@ -63,6 +64,70 @@ async function startServer() {
 
   app.get('/api/package/download', (_req, res) => {
     streamGameZip(__dirname, res);
+  });
+
+  app.get('/api/guide/:format', async (req, res) => {
+    const format = req.params.format.toLowerCase();
+    try {
+      if (format === 'pdf') {
+        const pdfBytes = await buildPhysicalGuidePdfBytes();
+        const buf = Buffer.from(pdfBytes);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader(
+          'Content-Disposition',
+          'attachment; filename="Ribosome_Race_Physical_Game_Guide.pdf"',
+        );
+        res.setHeader('Content-Length', String(buf.length));
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.status(200).send(buf);
+        return;
+      }
+
+      if (format === 'docx') {
+        const filename = 'Ribosome_Race_Physical_Game_Guide.docx';
+        const resolved = path.resolve(__dirname, filename);
+        if (!resolved.startsWith(__dirname + path.sep) || !fs.existsSync(resolved)) {
+          res.status(404).json({ error: 'Word guide document not found.' });
+          return;
+        }
+        const buf = fs.readFileSync(resolved);
+        res.setHeader(
+          'Content-Type',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        );
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        res.setHeader('Content-Length', String(buf.length));
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.status(200).send(buf);
+        return;
+      }
+
+      res.status(404).json({ error: 'Guide format not found.' });
+    } catch (err) {
+      console.error('Guide download error:', err);
+      res.status(500).json({ error: 'Failed to generate guide document.' });
+    }
+  });
+
+  app.get('/api/printable-kit/pdf', async (_req, res) => {
+    try {
+      const pdfBytes = await buildPrintableKitPdfBytes();
+      const buf = Buffer.from(pdfBytes);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader(
+        'Content-Disposition',
+        'attachment; filename="Ribosome_Race_Printable_Kit.pdf"',
+      );
+      res.setHeader('Content-Length', String(buf.length));
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.status(200).send(buf);
+    } catch (err) {
+      console.error('Printable kit PDF error:', err);
+      res.status(500).json({ error: 'Failed to generate printable kit PDF.' });
+    }
   });
 
   app.get('/api/rooms/:code', (req, res) => {
