@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   BookOpen,
   Check,
   CheckCircle2,
@@ -246,6 +247,7 @@ export default function App() {
   const [config, setConfig] = useState<GameConfig>(DEFAULT_CONFIG);
   const [screen, setScreen] = useState<AppScreen>('TITLE_MENU');
   const [theme, setTheme] = useState<ThemeId>(readInitialTheme);
+  const [inviteCode, setInviteCode] = useState<string>(INITIAL_INVITE_CODE);
 
   // --- LOCAL GAME STATE ---
   const [players, setPlayers] = useState<Player[]>([]);
@@ -505,12 +507,32 @@ export default function App() {
     setOnlineDiscardPicking(false);
     setActiveMutationCard(null);
     setActiveReactionToast(null);
+    setInviteCode('');
     setScreen('TITLE_MENU');
 
-    if (typeof window !== 'undefined' && window.location.search.includes('room=')) {
-      window.history.replaceState({}, '', window.location.pathname);
+    if (typeof window !== 'undefined') {
+      if (window.location.search.includes('room=')) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+      window.scrollTo({ top: 0, behavior: 'auto' });
     }
   }, []);
+
+  const handleExitToHome = useCallback(() => {
+    if (onlineRoom) {
+      handleLeaveOnlineRoom();
+      return;
+    }
+    setActiveMutationCard(null);
+    setLocalTurnDeadlineMs(null);
+    setWinnerId(null);
+    setWalkthroughOpen(false);
+    setInviteCode('');
+    setScreen('TITLE_MENU');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, [onlineRoom, handleLeaveOnlineRoom]);
 
   const handleUpdateOnlineSettings = useCallback((settings: OnlineRoomSettings) => {
     clientRef.current?.send({ type: 'UPDATE_SETTINGS', settings });
@@ -1689,7 +1711,7 @@ export default function App() {
             onStartGame={() => startNewGame(config)}
             onCreateOnlineRoom={handleCreateOnlineRoom}
             onJoinOnlineRoom={handleJoinOnlineRoom}
-            initialJoinCode={INITIAL_INVITE_CODE}
+            initialJoinCode={inviteCode}
             onlineError={onlineError}
             onlineBusy={onlineBusy}
             theme={theme}
@@ -1754,6 +1776,14 @@ export default function App() {
                 <Eye className="h-4 w-4" aria-hidden="true" />
                 Reveal {activePlayer.name}&apos;s Hand
               </button>
+              <button
+                type="button"
+                onClick={handleExitToHome}
+                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--rr-border)] bg-[var(--rr-surface-subtle)] px-5 py-2.5 text-xs font-semibold text-[var(--rr-text-muted)] hover:text-[var(--rr-text)] transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Back to Home
+              </button>
             </div>
           </div>
         )}
@@ -1763,20 +1793,26 @@ export default function App() {
           <>
             {/* Clean 3-Zone Top Bar */}
             <header className="no-print border-b border-[var(--rr-border)] bg-[var(--rr-header-bg)] backdrop-blur-xs">
-              <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (isOnlineSession) {
-                      handleLeaveOnlineRoom();
-                    } else {
-                      setScreen('TITLE_MENU');
-                    }
-                  }}
-                  className="font-display text-lg font-extrabold tracking-tight text-[var(--rr-text)] hover:text-[var(--rr-accent)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Ribosome Race
-                </button>
+              <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-3 px-4 py-3 sm:px-6">
+                <div className="flex items-center gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleExitToHome}
+                    aria-label="Back to Home"
+                    title="Exit game and return to Home"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--rr-border)] bg-[var(--rr-surface)] px-2.5 py-1.5 text-xs font-bold text-[var(--rr-text)] hover:border-[var(--rr-accent)] hover:text-[var(--rr-accent)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Back</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExitToHome}
+                    className="hidden sm:inline font-display text-lg font-extrabold tracking-tight text-[var(--rr-text)] hover:text-[var(--rr-accent)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Ribosome Race
+                  </button>
+                </div>
 
                 <nav className="flex items-center gap-3 sm:gap-5 text-xs sm:text-sm font-medium text-[var(--rr-text-muted)]">
                   <span className="hidden xl:inline font-mono text-xs text-[var(--rr-text)] whitespace-nowrap tabular-nums">
@@ -2404,15 +2440,9 @@ export default function App() {
           players={effectivePlayers}
           turnNumber={effectiveTurnNumber}
           onPlayAgain={() => startNewGame(config)}
-          onBackToSetup={() => {
-            if (isOnlineSession) {
-              handleLeaveOnlineRoom();
-            } else {
-              setScreen('TITLE_MENU');
-            }
-          }}
+          onBackToHome={handleExitToHome}
           canPlayAgain={!isOnlineSession || isOnlineHost}
-          backLabel={isOnlineSession ? 'Leave Room' : 'Change Setup'}
+          backLabel="Back to Home"
         />
       )}
     </div>

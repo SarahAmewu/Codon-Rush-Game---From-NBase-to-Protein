@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Award, GraduationCap, RotateCcw, Settings2 } from 'lucide-react';
+import { Award, GraduationCap, Home, RotateCcw } from 'lucide-react';
 import { CODON_BY_ID } from '../game/constants';
 import type { Player } from '../game/types';
 import { ConfettiBurst } from './ConfettiBurst';
@@ -11,7 +11,7 @@ interface VictoryModalProps {
   players: Player[];
   turnNumber: number;
   onPlayAgain: () => void;
-  onBackToSetup: () => void;
+  onBackToHome: () => void;
   canPlayAgain?: boolean;
   backLabel?: string;
 }
@@ -21,9 +21,9 @@ export function VictoryModal({
   players,
   turnNumber,
   onPlayAgain,
-  onBackToSetup,
+  onBackToHome,
   canPlayAgain = true,
-  backLabel = 'Change Setup',
+  backLabel = 'Back to Home',
 }: VictoryModalProps) {
   const [view, setView] = useState<'summary' | 'check'>('summary');
   const totalCodons = winner.strip.codons.length;
@@ -192,34 +192,44 @@ export function VictoryModal({
 
         {/* Actions */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E1D8C5] bg-[#F5F0E3] px-6 py-3.5">
-          <button
-            type="button"
-            onClick={onBackToSetup}
-            className="inline-flex items-center gap-2 rounded-lg border border-[#D4C8AE] bg-white px-4 py-2 text-xs font-semibold text-[#2E3C37] hover:bg-[#EFEAE0] whitespace-nowrap cursor-pointer"
-          >
-            <Settings2 className="h-4 w-4" aria-hidden="true" />
-            {backLabel}
-          </button>
-
-          <div className="flex items-center gap-2">
-            {view === 'summary' && (
+          <div>
+            {view === 'summary' ? (
               <button
                 type="button"
                 onClick={() => setView('check')}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#133830] bg-white px-3.5 py-2 text-xs font-bold text-[#133830] hover:bg-[#EEF6F3] whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#133830]/40 bg-white px-3.5 py-2 text-xs font-bold text-[#133830] hover:bg-[#EEF6F3] whitespace-nowrap cursor-pointer"
               >
                 <GraduationCap className="h-4 w-4" aria-hidden="true" />
                 Learning Check
               </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setView('summary')}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4C8AE] bg-white px-3.5 py-2 text-xs font-semibold text-[#2E3C37] hover:bg-[#EFEAE0] whitespace-nowrap cursor-pointer"
+              >
+                Back to Results
+              </button>
             )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onBackToHome}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#133830]/35 bg-white px-4 py-2 text-xs sm:text-sm font-bold text-[#133830] hover:bg-[#EFEAE0] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Home className="h-4 w-4" aria-hidden="true" />
+              {backLabel}
+            </button>
             {canPlayAgain ? (
               <button
                 type="button"
                 onClick={onPlayAgain}
-                className="inline-flex items-center gap-2 rounded-lg bg-[#133830] px-5 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[#1B4C41] whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#133830] px-5 py-2 text-xs sm:text-sm font-bold text-white hover:bg-[#1B4C41] transition-colors whitespace-nowrap cursor-pointer"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                Play Again (Reset)
+                New Game
               </button>
             ) : (
               <span className="text-xs font-semibold text-[#54635E]">
